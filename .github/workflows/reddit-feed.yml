@@ -26,6 +26,14 @@ jobs:
         run: |
           brew install ldid dpkg make xcodegen
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+      - name: Install Apollo Reborn's IPA packaging dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cyan-venv"
+          "$RUNNER_TEMP/cyan-venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/cyan-venv/bin/python" -m pip install \
+            "https://github.com/asdfzxcvbn/pyzule-rw/archive/refs/tags/v1.4.4.zip"
+          "$RUNNER_TEMP/cyan-venv/bin/cyan" --help >/dev/null
+          echo "$RUNNER_TEMP/cyan-venv/bin" >> "$GITHUB_PATH"
       - name: Set up Theos
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -53,7 +61,7 @@ jobs:
           from zipfile import ZipFile
           with ZipFile("Apollo-Reddit-Feed.ipa") as z:
               assert z.testzip() is None
-              dylibs = [name for name in z.namelist() if name.endswith(('/Frameworks/ApolloReborn.dylib','/Frameworks/ApolloImprovedCustomApi.dylib'))]
+              dylibs = [name for name in z.namelist() if name.startswith('Payload/') and name.endswith(('/ApolloReborn.dylib','/ApolloImprovedCustomApi.dylib'))]
               assert any(b'ApolloReborn.RedditFeedCards' in z.read(path) for path in dylibs), "Missing feed module"
               for name in ('Apollofari', 'ApollofariLegacy', 'ApolloRebornWidgets'):
                   assert any(f'/PlugIns/{name}.appex/Info.plist' in path for path in z.namelist()), name
