@@ -157,6 +157,7 @@ void RFCommunitySearch(UIViewController *owner, NSString *query) {
 }
 - (void)search {
     UIViewController *owner = self.owner;
+    if (RFOpenRedditSearch(owner,nil)) return;
     UISearchController *search = owner.navigationItem.searchController;
     if (search) {
         [self restoreTitle];

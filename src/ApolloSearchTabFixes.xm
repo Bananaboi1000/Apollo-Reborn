@@ -73,6 +73,7 @@
 #import "ApolloSearchLandingPreferences.h"
 #import "ApolloSwiftRuntime.h"
 #import "ApolloGoogleSearchTab.h"
+#import "ApolloRedditFeed.h"
 #import "ApolloState.h"
 #import "ApolloToast.h"
 #import "Tweak.h"
@@ -705,9 +706,13 @@ static void ApolloSearchTabScheduleLandingUpdate(UIViewController *vc) {
     ApolloSearchTabUpdateLanding(self);
 }
 
-// Google mode runs its own search; Reddit mode is Apollo's, untouched.
+// Keep external engines first. Only a submitted Reddit query uses the compact list.
 - (void)searchBarSearchButtonClicked:(UISearchBar *)bar {
     if (ApolloGoogleSearchTabHandleSearchButton(self, bar)) return;
+    if (bar.text.length && RFOpenRedditSearch(self,bar.text)) {
+        [bar resignFirstResponder];
+        return;
+    }
     %orig;
 }
 

@@ -15,6 +15,7 @@ void RFExitNews(void);
 NSInteger RFProfileListing(UIViewController *owner);
 void RFProfileShowListing(UITableView *table, BOOL show);
 NSString *RFCommunityName(UIViewController *owner);
+BOOL RFOpenRedditSearch(UIViewController *owner, NSString *text);
 void RFCommunitySearch(UIViewController *owner, NSString *query);
 void RFRecordFlair(UIView *view, NSString *community, NSString *flair);
 __END_DECLS

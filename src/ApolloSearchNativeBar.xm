@@ -49,6 +49,7 @@
 #import "ApolloState.h"
 #import "ApolloThemeRuntime.h"
 #import "ApolloSearchNativeBar.h"
+#import "ApolloRedditFeed.h"
 #import "ApolloDuoSplitView.h"
 #import "ApolloDuoRail.h"
 #import "ApolloDuoCompatibility.h"
@@ -1163,9 +1164,11 @@ static void NSBRefreshRoomForSurfacing(UIScrollView *sv) {
 }
 
 - (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
-    // Mirror Apollo's return-key behavior (runs the full server search).
     UIViewController *vc = self.feedVC;
     if (!vc) return;
+    // Global Home search on the inner display. Community and thread queries
+    // still run through the original constrained search below.
+    if (searchBar.text.length && RFIsHome(vc) && RFOpenRedditSearch(vc,searchBar.text)) return;
     id field = ApolloObjectIvar(vc, "searchTextField");
     if ([vc respondsToSelector:@selector(textFieldShouldReturn:)]) {
         ((void (*)(id, SEL, id))objc_msgSend)(vc, @selector(textFieldShouldReturn:), field);

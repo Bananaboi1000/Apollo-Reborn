@@ -483,6 +483,8 @@ ApolloReborn_FILES = \
     $(SRC_DIR)/ApolloFeedTextPostThumbnails.xm \
     $(SRC_DIR)/ApolloRedditFeed.xm \
     $(SRC_DIR)/ApolloRedditFeedBar.xm \
+    $(SRC_DIR)/ApolloRedditSearchModel.m \
+    $(SRC_DIR)/ApolloRedditSearch.m \
     $(SRC_DIR)/ApolloRedditProfile.xm \
     $(SRC_DIR)/ApolloMediaHinge.xm \
     $(SRC_DIR)/ApolloDuoVideoLayout.xm \
