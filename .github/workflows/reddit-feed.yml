@@ -26,6 +26,18 @@ jobs:
         run: |
           brew install ldid dpkg make xcodegen
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+      - name: Build the iPhone widget by target and verify the device binary
+        working-directory: widgets
+        run: |
+          xcodegen generate
+          # A standalone extension has no runnable host for scheme discovery.
+          # Build the device target without requiring a connected iPhone.
+          xcodebuild -project ApolloRebornWidgets.xcodeproj -target ApolloRebornWidgets \
+            -configuration Release -sdk iphoneos -arch arm64 CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/widget-products" build
+          widget="$RUNNER_TEMP/widget-products/ApolloRebornWidgets.appex"
+          test -s "$widget/Info.plist"
+          xcrun lipo "$widget/ApolloRebornWidgets" -verify_arch arm64
       - name: Install Apollo Reborn's IPA packaging dependency
         run: |
           python3 -m venv "$RUNNER_TEMP/cyan-venv"
@@ -52,8 +64,8 @@ jobs:
           unzip -tq Apollo.ipa
           packages=(packages/*.deb)
           test "${#packages[@]}" = 1
-          bash build-ipa.sh --ipa Apollo.ipa --deb "${packages[0]}" -o built.ipa
-          bash scripts/inject-widgets.sh --ipa built.ipa --build -o widgets.ipa
+          bash build-ipa.sh --ipa Apollo.ipa --deb "${packages[0]}" -o "$PWD/built.ipa"
+          bash scripts/inject-widgets.sh --ipa built.ipa --appex "$RUNNER_TEMP/widget-products/ApolloRebornWidgets.appex" -o widgets.ipa
           bash patch.sh widgets.ipa -o Apollo-Reddit-Feed-v3.ipa --liquid-glass --url-schemes dystopia,redreader --fix-safari-extension
       - name: Verify the actual IPA contains the feed controls
         run: |
