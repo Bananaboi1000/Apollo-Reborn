@@ -6,6 +6,7 @@
 #import <objc/runtime.h>
 
 #import "ApolloState.h"
+#import "ApolloRedditFeed.h"
 #import "ApolloCommon.h"
 #import "ApolloAccountCredentials.h"
 #import "ApolloAccountSubscriptions.h"
@@ -391,6 +392,11 @@ static UIImage *ApolloSubredditSizedActionIcon(UIImage *image) {
     UIGraphicsEndImageContext();
     return resizedImage ?: image;
 }
+
+static BOOL RFUseCommunity(ApolloSubredditHeaderView *header, CGFloat width);
+static CGFloat RFCommunityHeight(ApolloSubredditHeaderView *header, CGFloat width);
+static void RFLayoutCommunity(ApolloSubredditHeaderView *header, BOOL enabled);
+static void RFUpdateMembership(ApolloSubredditHeaderView *header);
 
 @implementation ApolloSubredditHeaderView {
     CGFloat _cachedSubtitleHeight;
@@ -852,12 +858,16 @@ static UIImage *ApolloSubredditSizedActionIcon(UIImage *image) {
 }
 
 - (CGFloat)preferredHeightForWidth:(CGFloat)width {
+    if (RFUseCommunity(self,width)) return RFCommunityHeight(self,width);
     return [self apollo_layoutBodyForWidth:width apply:NO] + ApolloIdentityHeaderBottomPadding();
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
 
+    BOOL reddit = RFUseCommunity(self,CGRectGetWidth(self.bounds));
+    RFLayoutCommunity(self,reddit);
+    if (reddit) return;
     NSArray<UIView *> *expectedSubviews = @[self.bannerImageView, self.iconImageView,
                                             self.displayNameLabel, self.nameLabel,
                                             self.userFlairButton, self.subscribeButton,
@@ -991,6 +1001,7 @@ static UIImage *ApolloSubredditSizedActionIcon(UIImage *image) {
     }
     BOOL enabled = known && !self.subscriptionRequestInFlight;
     self.subscribeButton.enabled = enabled;
+    RFUpdateMembership(self);
     // The disabled affordance belongs on the BUTTON, not on subscribeGlassView:
     // without Liquid Glass there IS no glass view (the accent is painted as a
     // solid fill and the view is torn down), so dimming only the glass left
@@ -2106,6 +2117,8 @@ static ApolloSubredditHeaderView *ApolloSubredditCreateHeader(CGFloat width) {
     ApolloSubredditApplyLoadingBanner(header);
     return header;
 }
+
+#include "ApolloRedditCommunity.inc"
 
 #pragma mark - Settings preview seam
 

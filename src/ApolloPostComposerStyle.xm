@@ -2,6 +2,7 @@
 // as Poll. The storyboard also archives pre-iOS-26 row/header metrics, so
 // changing only its table style leaves the older, cramped layout in place.
 #import "ApolloCommon.h"
+#import "ApolloRedditFeed.h"
 #import "ApolloClasses.h"
 #import "ApolloSwiftRuntime.h"
 #import <UIKit/UIKit.h>
@@ -53,7 +54,7 @@ static __thread NSUInteger sApolloPostComposerLoadDepth;
     // Leave all other values/keys alone, including the prototype cell styles.
     if (value == UITableViewStyleGrouped &&
         ([key isEqualToString:@"UITableViewStyle"] || [key isEqualToString:@"UIStyle"])) {
-        return UITableViewStyleInsetGrouped;
+        return ApolloRedditFeedEnabled() ? UITableViewStyleGrouped : UITableViewStyleInsetGrouped;
     }
     return value;
 }
@@ -142,6 +143,8 @@ static void ApolloPostComposerAdoptTypeControl(UIViewController *composer) {
     if (!CGRectEqualToRect(resolved, control.frame)) control.frame = resolved;
 }
 
+#include "ApolloRedditComposer.inc"
+
 %group ApolloPostComposerStyle
 
 %hook ApolloInsetPostComposer
@@ -181,15 +184,24 @@ static void ApolloPostComposerAdoptTypeControl(UIViewController *composer) {
 - (void)viewDidLayoutSubviews {
     %orig;
     ApolloPostComposerAdoptTypeControl((UIViewController *)self);
+    RFStylePostForm((UIViewController *)self);
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    RFStylePostForm((UIViewController *)self);
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
+    if (section == 0 && ApolloRedditFeedEnabled() && RFPostingDestination((UIViewController *)self).length) return 0.01;
     return UITableViewAutomaticDimension;
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
     // Section zero owns the tappable subreddit/rules text view. The other
     // footers are empty: let UIKit supply its normal gap between groups.
+    if (section == 0 && ApolloRedditFeedEnabled() && !objc_getAssociatedObject(self,&RFFormSkipKey) &&
+        RFPostingDestination((UIViewController *)self).length) return 0.01;
     if (section == 0) return %orig;
     return UITableViewAutomaticDimension;
 }

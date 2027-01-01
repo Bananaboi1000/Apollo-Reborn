@@ -1,9 +1,29 @@
 #include "../src/ApolloFeedPillLayout.h"
+#include "../src/ApolloCommunityLayout.h"
 #include <initializer_list>
 #include <cassert>
 #include <cstdio>
 
 int main() {
+    unsigned communityCases = 0;
+    for (int width = 224; width <= 1200; ++width) {
+        for (int flags = 0; flags < 8; ++flags) {
+            for (int lines : {0,1,3,18}) {
+                auto g = RFCommunityMetrics(width,lines*17,flags&1,flags&2,flags&4);
+                assert(g.titleX >= g.pad + g.icon && g.titleWidth >= 75);
+                assert(g.titleX + g.titleWidth <= g.joinX && g.joinX + g.joinWidth <= width - g.pad);
+                assert(g.linksY >= g.aboutY + lines*17 && g.chipsY >= g.linksY + 44);
+                assert(g.height >= g.chipsY + 48);
+                ++communityCases;
+            }
+            auto d = RFComposeMetrics(width,312,flags+1);
+            assert(d.left >= 8 && d.left + d.width <= width - 8);
+            assert(d.button >= 44 && d.content >= d.width - .01);
+            assert(d.bottom + 48 == 304);
+        }
+    }
+    printf("Passed %u community layouts and 7816 composer layouts\n",communityCases);
+
     for (int w=210; w<=1200; ++w) {
         auto r = RFReplyLayoutForWidth(w);
         assert(r.width <= w - 16 && r.width <= 254);

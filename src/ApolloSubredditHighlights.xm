@@ -31,6 +31,7 @@
 #import <objc/message.h>
 #import <math.h>
 #import "ApolloState.h"
+#import "ApolloRedditFeed.h"
 #import "ApolloCommon.h"
 #import "ApolloSwiftRuntime.h"
 #import "ApolloScrapeWebView.h"
@@ -83,7 +84,7 @@ struct ApolloHLSizeRange { CGSize min; CGSize max; };
 #pragma mark - Tunables
 
 static CGFloat const kApolloHLCardWidth = 160.0;
-static CGFloat const kApolloHLCardHeight = 120.0;
+#define kApolloHLCardHeight (ApolloRedditFeedEnabled() ? 156.0 : 120.0)
 static CGFloat const kApolloHLCardSpacing = 10.0;
 static CGFloat const kApolloHLSidePadding = 16.0;
 static CGFloat const kApolloHLTitleRowHeight = 26.0;
@@ -1515,7 +1516,11 @@ static ApolloHLCardView *ApolloHLBuildCard(ApolloHLItem *item) {
     card.isAccessibilityElement = YES;
     card.accessibilityTraits = UIAccessibilityTraitButton;
     card.accessibilityHint = @"Opens post";
-    card.layer.cornerRadius = 14.0;
+    card.layer.cornerRadius = ApolloRedditFeedEnabled() ? 21 : 14;
+    if (ApolloRedditFeedEnabled()) {
+        card.layer.borderColor = UIColor.separatorColor.CGColor;
+        card.layer.borderWidth = 1;
+    }
     card.layer.cornerCurve = kCACornerCurveContinuous;
     card.clipsToBounds = YES;
     // Fully touch-transparent: every touch (drag OR tap) falls straight through
@@ -1613,11 +1618,11 @@ static ApolloHLCardView *ApolloHLBuildCard(ApolloHLItem *item) {
     // Title — top-aligned, white over an image, label color on a plain card.
     UILabel *title = [[UILabel alloc] init];
     ApolloSpellingSetExcluded(title, YES); // the post's title and flair keep the author's spelling
-    title.numberOfLines = 4;
-    title.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+    title.numberOfLines = ApolloRedditFeedEnabled() ? 6 : 4;
+    title.font = [UIFont systemFontOfSize:ApolloRedditFeedEnabled() ? 15 : 13 weight:UIFontWeightSemibold];
     title.userInteractionEnabled = NO;
     NSMutableDictionary *attrs = [@{
-        NSFontAttributeName: [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold],
+        NSFontAttributeName: title.font,
         NSForegroundColorAttributeName: hasImage ? UIColor.whiteColor : UIColor.labelColor,
     } mutableCopy];
     if (hasImage) attrs[NSShadowAttributeName] = ApolloHLTextShadow();
@@ -2074,9 +2079,9 @@ static ApolloHLCarouselView *ApolloHLBuildCarousel(NSString *sub, NSArray<Apollo
     view.pinView = pin;
 
     UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(kApolloHLSidePadding + 18.0, 2.0, width - kApolloHLSidePadding * 2 - 18.0 - 20.0, kApolloHLTitleRowHeight - 2.0)];
-    titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
-    titleLabel.textColor = UIColor.secondaryLabelColor;
-    titleLabel.text = @"Community Highlights";
+    titleLabel.font = [UIFont systemFontOfSize:ApolloRedditFeedEnabled() ? 16 : 13 weight:UIFontWeightSemibold];
+    titleLabel.textColor = ApolloRedditFeedEnabled() ? UIColor.labelColor : UIColor.secondaryLabelColor;
+    titleLabel.text = ApolloRedditFeedEnabled() ? @"Community highlights" : @"Community Highlights";
     [view addSubview:titleLabel];
     view.titleLabel = titleLabel;
 

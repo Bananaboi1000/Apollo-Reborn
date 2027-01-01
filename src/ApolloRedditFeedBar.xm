@@ -1,6 +1,7 @@
 // A cover-display header for Posts only. Keep the actual jump bar installed:
 // Apollo owns its search field, switcher delegate and navigation transitions.
 #import <UIKit/UIKit.h>
+#import <SafariServices/SafariServices.h>
 #import "ApolloClasses.h"
 #import "ApolloCommon.h"
 #import "ApolloDuoRail.h"
@@ -18,7 +19,8 @@ static char RFBarKey, RFVisibleKey;
 @property (nonatomic, weak) UIView *title;
 @property (nonatomic) CGFloat savedAlpha;
 @property (nonatomic, strong) UIButton *searchPill;
-@property (nonatomic, strong) UIVisualEffectView *leftPill, *rightPill;
+@property (nonatomic, strong) UIVisualEffectView *leftPill, *rightPill, *communityPill;
+@property (nonatomic) BOOL isCommunity;
 @end
 
 static UIButton *RFBarButton(NSString *symbol, NSString *label, id target, SEL action) {
@@ -49,6 +51,49 @@ static UIVisualEffectView *RFPill(NSArray<UIButton *> *buttons) {
     return v;
 }
 
+// Use the same subreddit-constrained field and return action as a manual search.
+void RFCommunitySearch(UIViewController *owner, NSString *query) {
+    if (!owner.viewIfLoaded.window) return;
+    UISearchController *search = owner.navigationItem.searchController;
+    UITextField *field = ApolloObjectIvar(owner,"searchTextField");
+    if (![field isKindOfClass:UITextField.class]) field = nil;
+    if (search) {
+        search.active = YES;
+        [search.searchBar becomeFirstResponder];
+    } else if (field && !field.hidden && field.window) {
+        [field becomeFirstResponder];
+    }
+    if (!query.length && (search || field.isFirstResponder)) return;
+    if (!search && !field.isFirstResponder) {
+        NSString *slug = RFCommunityName(owner);
+        if (!slug.length) return;
+        NSURLComponents *c = [NSURLComponents componentsWithString:@"https://www.reddit.com"];
+        c.path = [NSString stringWithFormat:@"/r/%@/search/",slug];
+        c.queryItems = @[[NSURLQueryItem queryItemWithName:@"q" value:query ?: @""],
+                         [NSURLQueryItem queryItemWithName:@"restrict_sr" value:@"1"]];
+        if (c.URL) [owner presentViewController:[[SFSafariViewController alloc] initWithURL:c.URL] animated:YES completion:nil];
+        return;
+    }
+    NSString *slug = RFCommunityName(owner);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!owner.viewIfLoaded.window || ![slug isEqualToString:RFCommunityName(owner)]) return;
+        if (search) {
+            UISearchBar *bar = search.searchBar;
+            bar.text = query;
+            if ([bar.delegate respondsToSelector:@selector(searchBar:textDidChange:)])
+                [bar.delegate searchBar:bar textDidChange:query];
+            else [bar.searchTextField sendActionsForControlEvents:UIControlEventEditingChanged];
+            if ([bar.delegate respondsToSelector:@selector(searchBarSearchButtonClicked:)])
+                [bar.delegate searchBarSearchButtonClicked:bar];
+        } else {
+            field.text = query;
+            [field sendActionsForControlEvents:UIControlEventEditingChanged];
+            if ([field.delegate respondsToSelector:@selector(textFieldShouldReturn:)])
+                [field.delegate textFieldShouldReturn:field];
+        }
+    });
+}
+
 @implementation RFFeedBar
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
@@ -66,11 +111,23 @@ static UIVisualEffectView *RFPill(NSArray<UIButton *> *buttons) {
         [self addSubview:_searchPill];
         [self addSubview:_leftPill];
         [self addSubview:_rightPill];
+        _communityPill = RFPill(@[RFBarButton(@"magnifyingglass",@"Search community",self,@selector(communitySearch)),
+            RFBarButton(@"plus",@"Create community post",self,@selector(compose:)),
+            RFBarButton(@"arrowshape.turn.up.right",@"Share community",self,@selector(shareCommunity:)),
+            RFBarButton(@"ellipsis",@"Community options",self,@selector(moreCommunity:))]);
+        _communityPill.hidden = YES;
+        [self addSubview:_communityPill];
     }
     return self;
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
+    self.leftPill.hidden = self.rightPill.hidden = self.searchPill.hidden = self.isCommunity;
+    self.communityPill.hidden = !self.isCommunity;
+    if (self.isCommunity) {
+        self.communityPill.frame = CGRectMake(MAX(0,CGRectGetWidth(self.bounds)-184),0,176,44);
+        return;
+    }
     self.leftPill.frame = CGRectMake(16, 0, 44, 44);
     CGFloat w = CGRectGetWidth(self.bounds);
     self.rightPill.frame = CGRectMake(w - 60, 0, 44, 44);
@@ -80,6 +137,7 @@ static UIVisualEffectView *RFPill(NSArray<UIButton *> *buttons) {
         [self.searchPill setTitle:text forState:UIControlStateNormal];
 }
 - (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)event {
+    if (self.isCommunity) return CGRectContainsPoint(self.communityPill.frame,p);
     return CGRectContainsPoint(self.searchPill.frame, p) || CGRectContainsPoint(self.leftPill.frame, p) || CGRectContainsPoint(self.rightPill.frame, p);
 }
 - (void)restoreTitle {
@@ -117,6 +175,28 @@ static UIVisualEffectView *RFPill(NSArray<UIButton *> *buttons) {
         }
     }
     [self communities]; // A searchable subreddit list is available on older tab layouts.
+}
+- (void)communitySearch {
+    [self restoreTitle];
+    RFCommunitySearch(self.owner,nil);
+    [self.owner.viewIfLoaded setNeedsLayout];
+}
+- (void)shareCommunity:(UIButton *)sender {
+    NSString *slug = RFCommunityName(self.owner);
+    if (!slug.length || !sender.window) return;
+    NSURL *url = [[NSURL URLWithString:@"https://www.reddit.com/r/"] URLByAppendingPathComponent:slug];
+    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
+    sheet.popoverPresentationController.sourceView = sender;
+    sheet.popoverPresentationController.sourceRect = sender.bounds;
+    [self.owner presentViewController:sheet animated:YES completion:nil];
+}
+- (void)moreCommunity:(UIButton *)sender {
+    SEL action = @selector(moreOptionsBarButtonItemTappedWithSender:);
+    UIViewController *owner = self.owner;
+    if (![owner respondsToSelector:action] || !sender.window) return;
+    ApolloNativeActionMenuPresentFromPoint(sender, CGPointMake(22,22), owner, ^{
+        ((void (*)(id,SEL,id))objc_msgSend)(owner,action,sender);
+    });
 }
 - (void)compose:(UIButton *)sender {
     UIViewController *owner = self.owner;
@@ -158,13 +238,18 @@ static void RFUpdateBar(UIViewController *posts) {
         bar.owner = posts;
         objc_setAssociatedObject(posts, &RFBarKey, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    BOOL community = RFCommunityName(posts).length > 0;
+    if (bar.isCommunity != community) {
+        bar.isCommunity = community;
+        [bar setNeedsLayout];
+    }
     if (bar.title != title) {
         [bar restoreTitle];
         bar.title = title;
         bar.savedAlpha = title.alpha;
     }
     if (title.alpha != 0) title.alpha = 0;
-    CGRect frame = CGRectMake(0, floor(CGRectGetMidY(host.bounds) - 22), width, 44);
+    CGRect frame = CGRectMake(0, MAX(0, floor(CGRectGetMidY(host.bounds) - 22)), width, 44);
     if (!CGRectEqualToRect(bar.frame, frame)) bar.frame = frame;
     if (bar.superview != host) [host addSubview:bar];
 }

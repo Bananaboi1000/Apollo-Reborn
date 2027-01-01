@@ -14,4 +14,7 @@ void RFExitNews(void);
 // Modes are scoped to an opted-in, attached, own-profile controller.
 NSInteger RFProfileListing(UIViewController *owner);
 void RFProfileShowListing(UITableView *table, BOOL show);
+NSString *RFCommunityName(UIViewController *owner);
+void RFCommunitySearch(UIViewController *owner, NSString *query);
+void RFRecordFlair(UIView *view, NSString *community, NSString *flair);
 __END_DECLS

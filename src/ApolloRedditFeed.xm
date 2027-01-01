@@ -493,6 +493,8 @@ BOOL ApolloRedditFeedOwnsTouch(UIView *view) {
 - (void)visitCommunity {
     id cell = self.cell;
     if (!cell || !self.header.window) return;
+    id info = ApolloObjectIvar(cell,"postInfoNode");
+    if ([self.header.name.text hasPrefix:@"u/"] && RFTap(ApolloObjectIvar(info,"authorButtonNode"))) return;
     if (!RFTap(ApolloObjectIvar(cell, "upperSubredditNode")))
         RFTap(ApolloObjectIvar(ApolloObjectIvar(cell, "postInfoNode"), "subredditButtonNode"));
 }
@@ -506,13 +508,20 @@ BOOL ApolloRedditFeedOwnsTouch(UIView *view) {
     NSString *name = community.length ? community : @"Reddit";
     if (community.length && ![community hasPrefix:@"r/"] && ![community hasPrefix:@"u/"])
         name = [@"r/" stringByAppendingString:community];
+    BOOL single = ApolloReadBoolIvar(cell,"inSpecificSubreddit",NO) && !ApolloReadBoolIvar(info,"censorUsername",NO);
+    NSString *author = single ? ApolloSendObject(link,@selector(author)) : nil;
+    if (![author isKindOfClass:NSString.class]) author = nil;
+    if (author.length) name = [author hasPrefix:@"u/"] ? author : [@"u/" stringByAppendingString:author];
+    NSString *flair = ApolloSendObject(link,@selector(linkFlairText));
+    if ([flair isKindOfClass:NSString.class]) RFRecordFlair(self.header,community,flair);
     self.header.name.text = name;
     self.header.community.accessibilityLabel = name;
     id icon = ApolloObjectIvar(cell, "upperSubredditIconNode");
     id image = ApolloSendObject(icon, @selector(image)) ?:
         ApolloSendObject(ApolloObjectIvar(info, "subredditIconNode"), @selector(image));
+    if (author.length) image = nil; // Apollo has no author avatar on its feed nodes.
     self.header.avatar.image = [image isKindOfClass:UIImage.class] ? image :
-        [UIImage systemImageNamed:@"person.2.circle.fill"];
+        [UIImage systemImageNamed:author.length ? @"person.crop.circle.fill" : @"person.2.circle.fill"];
     NSString *age = RFAge(link, info);
     self.header.age.text = age.length ? [@"  ·  " stringByAppendingString:age] : nil;
     [self.header setNeedsLayout];
