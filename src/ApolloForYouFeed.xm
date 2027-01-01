@@ -64,6 +64,12 @@
 #import "ApolloClasses.h"
 #import "ApolloCommon.h"
 #import "ApolloForYouFeedModel.h"
+#import "ApolloRedditFeed.h"
+#import "ApolloFeedPillLayout.h"
+#include <atomic>
+
+// A temporary Home source, deliberately not a change to the user's subscriptions.
+static std::atomic<bool> RFNews{false};
 #import "ApolloGalleryFilters.h"
 #import "ApolloGallerySource.h"
 #import "ApolloNativeActionMenus.h"
@@ -543,12 +549,14 @@ static void ApolloFYApplySortButton(UIViewController *vc) {
 }
 
 static void ApolloFYApplySortButtons(void) {
+    [NSNotificationCenter.defaultCenter postNotificationName:@"RFHomeSourceChanged" object:nil];
     for (UIViewController *vc in sApolloFYHomeControllers.allObjects) ApolloFYApplySortButton(vc);
 }
 
 #pragma mark - Turning it on and off
 
 static void ApolloFYSetEnabled(BOOL enabled) {
+    if (enabled) RFNews.store(false);
     if (ApolloForYouFeedEnabled() == enabled) return;
     [NSUserDefaults.standardUserDefaults setBool:enabled forKey:UDKeyHomeFeedForYou];
     ApolloLog(@"[ForYou] %@", enabled ? @"enabled" : @"disabled");
@@ -689,7 +697,34 @@ static void ApolloFYNativeSortSelected(id actionController, uint16_t kind) {
         sApolloFYTimeRangeTitlePrefix = kind == 87 ? @"Sort by Top for" : @"Sort by Controversial for";
         return;
     }
+    RFNews.store(false);
     ApolloFYSetEnabled(NO);
+    ApolloFYApplySortButtons();
+}
+
+BOOL RFIsHome(UIViewController *owner) { return ApolloFYHomeOwner(owner) != nil; }
+
+NSInteger RFHomeSelection(void) {
+    return RFNews.load() ? 2 : (ApolloFYActiveForHome() ? 0 : 1);
+}
+
+void RFChooseHome(UIViewController *owner, NSInteger tab) {
+    if (!RFIsHome(owner) || tab < 0 || tab > 2 || tab == RFHomeSelection()) return;
+    if (tab == 0) {
+        // Only change the source after Apollo's own sign-in succeeds.
+        ApolloFYActivate(owner);
+        return;
+    }
+    RFNews.store(tab == 2);
+    ApolloFYSetEnabled(NO);
+    ApolloFYApplySortButtons();
+    ApolloFYReload(owner);
+}
+
+void RFExitNews(void) {
+    if (!RFNews.exchange(false)) return;
+    for (UIViewController *owner in sApolloFYHomeControllers.allObjects)
+        if (RFIsHome(owner)) ApolloFYReload(owner);
 }
 
 static void ApolloFYPerformFromMenu(id actionController) {
@@ -713,7 +748,8 @@ static void ApolloFYPerformFromMenu(id actionController) {
     BOOL isFirstPage = after.length == 0;
     // Pages of a For You feed already on screen keep coming from it even if the
     // mode was switched off mid-scroll; Home's own pages pass through.
-    if (!isTokenPage && !isFirstPage) return %orig;
+    BOOL newsPage = RFUseNewsSource(RFNews.load(), ApolloRedditFeedEnabled(), isTokenPage);
+    if (!isTokenPage && !isFirstPage && !newsPage) return %orig;
 
     // The request's client is authoritative. The persisted account index can
     // still name the outgoing account when Apollo reloads Home on a switch.
@@ -737,6 +773,13 @@ static void ApolloFYPerformFromMenu(id actionController) {
         }
     }
 
+    if (newsPage) {
+        // Pagination, filters and cancellation stay in RDK. Never rewrite
+        // subreddit listings, search or a For You continuation.
+        NSString *prefix = [path hasPrefix:@"/"] ? @"/" : @"";
+        NSString *news = [prefix stringByAppendingString:@"r/news+worldnews+science+technology/hot.json"];
+        return %orig(news, parameters, pagination, completion);
+    }
     if (isFirstPage && !cookie) {
         if (forYouEnabled) ApolloLog(@"[ForYou] no usable web session for Home's account; showing Home");
         return %orig;

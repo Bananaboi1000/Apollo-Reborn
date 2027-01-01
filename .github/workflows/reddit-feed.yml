@@ -1,4 +1,4 @@
-name: Apollo Reddit Feed
+name: Apollo Reddit Feed v2
 on:
   push:
     branches: [reddit-feed]
@@ -54,22 +54,25 @@ jobs:
           test "${#packages[@]}" = 1
           bash build-ipa.sh --ipa Apollo.ipa --deb "${packages[0]}" -o built.ipa
           bash scripts/inject-widgets.sh --ipa built.ipa --build -o widgets.ipa
-          bash patch.sh widgets.ipa -o Apollo-Reddit-Feed.ipa --liquid-glass --url-schemes dystopia,redreader --fix-safari-extension
+          bash patch.sh widgets.ipa -o Apollo-Reddit-Feed-v2.ipa --liquid-glass --url-schemes dystopia,redreader --fix-safari-extension
       - name: Verify the actual IPA contains the feed controls
         run: |
           python3 - <<'PY'
           from zipfile import ZipFile
-          with ZipFile("Apollo-Reddit-Feed.ipa") as z:
+          with ZipFile("Apollo-Reddit-Feed-v2.ipa") as z:
               assert z.testzip() is None
               dylibs = [name for name in z.namelist() if name.startswith('Payload/') and name.endswith(('/ApolloReborn.dylib','/ApolloImprovedCustomApi.dylib'))]
-              assert any(b'ApolloReborn.RedditFeedCards' in z.read(path) for path in dylibs), "Missing feed module"
+              module = next(z.read(path) for path in dylibs if b'ApolloReborn.RedditFeedCards' in z.read(path))
+              for feature in (b'RFHomeTabs', b'RFProfile', b'RFDiscussionHeading', b'RFThreadStyle', b'RFReplyButtons',
+                              b'Join the conversation', b'Upload Photos to Reddit', b'r/news+worldnews+science+technology/hot.json'):
+                  assert feature in module, f"Missing {feature!r}"
               for name in ('Apollofari', 'ApollofariLegacy', 'ApolloRebornWidgets'):
                   assert any(f'/PlugIns/{name}.appex/Info.plist' in path for path in z.namelist()), name
               print("Feed module and extensions verified")
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Apollo-Reddit-Feed
-          path: Apollo-Reddit-Feed.ipa
+          name: Apollo-Reddit-Feed-v2
+          path: Apollo-Reddit-Feed-v2.ipa
           if-no-files-found: error
           retention-days: 14

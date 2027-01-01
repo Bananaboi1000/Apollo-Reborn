@@ -5,6 +5,40 @@
 #import "ApolloState.h"
 #import "UserDefaultConstants.h"
 
+// Run after Apollo has registered its initial defaults. A chosen host is
+// never migrated silently. A new install uses Apollo's built-in Reddit path.
+static NSString *const RFPreviousUploadSettings = @"ApolloReborn.Feed.PreviousUploadSettings";
+__attribute__((constructor)) static void RFConfigurePhotoDefault(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+        NSString *domain = NSBundle.mainBundle.bundleIdentifier;
+        if (!domain.length || [d persistentDomainForName:domain][UDKeyImageUploadProvider]) return;
+        [d registerDefaults:@{UDKeyImageUploadProvider: @(ImageUploadProviderReddit)}];
+        sImageUploadProvider = ImageUploadProviderReddit;
+    });
+}
+
+static void RFSetNativePhotos(BOOL enabled) {
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    if (enabled) {
+        [d setObject:@[@(sImageUploadProvider), @(sCommentLinkHost), @(sCommentLinkPreferNative)]
+              forKey:RFPreviousUploadSettings];
+        sImageUploadProvider = ImageUploadProviderReddit;
+        sCommentLinkHost = CommentLinkHostOff;
+        sCommentLinkPreferNative = YES;
+    } else {
+        NSArray *before = [d arrayForKey:RFPreviousUploadSettings];
+        sImageUploadProvider = before.count == 3 ? [before[0] integerValue] : ImageUploadProviderImgur;
+        sCommentLinkHost = before.count == 3 ? [before[1] integerValue] : CommentLinkHostOff;
+        sCommentLinkPreferNative = before.count == 3 && [before[2] boolValue];
+        [d removeObjectForKey:RFPreviousUploadSettings];
+    }
+    [d setInteger:sImageUploadProvider forKey:UDKeyImageUploadProvider];
+    [d setInteger:sCommentLinkHost forKey:UDKeyCommentLinkHost];
+    [d setBool:sCommentLinkPreferNative forKey:UDKeyCommentLinkPreferNative];
+    [NSNotificationCenter.defaultCenter postNotificationName:ApolloCommentLinkHostChangedNotification object:nil];
+}
+
 @implementation InfoRowSettingsViewController
 
 - (void)viewDidLoad {
@@ -34,6 +68,13 @@
                                   onToggle:^(UISwitch *sender) {
         ApolloRedditFeedSetEnabled(sender.isOn);
     }];
+
+    ApolloSettingsRow *photos =
+        [ApolloSettingsRow switchRowWithID:@"infoRow.nativePhotos"
+                                     title:@"Upload Photos to Reddit"
+                                      isOn:^BOOL { return sImageUploadProvider == ImageUploadProviderReddit &&
+                                                           sCommentLinkHost == CommentLinkHostOff; }
+                                  onToggle:^(UISwitch *sender) { RFSetNativePhotos(sender.isOn); }];
 
     ApolloSettingsRow *magnifier =
         [ApolloSettingsRow switchRowWithID:@"infoRow.magnifier"
@@ -123,8 +164,11 @@
 
     return @[
         [ApolloSettingsSection sectionWithTitle:@"Feed Layout"
-                                         footer:@"Show a community header, bold titles, rounded media and vote, comment, crosspost and share buttons on posts. Turn off to restore Apollo’s layout."
+                                         footer:@"Use Reddit-style feed tabs, post cards, conversations and profile. Reopen a screen to refresh its layout."
                                            rows:@[ redditFeed ]],
+        [ApolloSettingsSection sectionWithTitle:@"Photos"
+                                         footer:@"Choose an image post and attach a photo. Reddit must allow media in the community. Turning this off restores your previous upload settings or uses Imgur if none were saved."
+                                           rows:@[ photos ]],
         [ApolloSettingsSection sectionWithTitle:@"Magnifier"
                                          footer:@"Press and hold a post's info row to zoom its icons in a glass card, then slide and release to activate one."
                                            rows:@[ magnifier ]],

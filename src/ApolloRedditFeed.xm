@@ -28,6 +28,7 @@ BOOL ApolloRedditFeedEnabled(void) {
 void ApolloRedditFeedSetEnabled(BOOL enabled) {
     if (ApolloRedditFeedEnabled() == enabled) return;
     RFEnabled.store(enabled);
+    if (!enabled) RFExitNews();
     [NSUserDefaults.standardUserDefaults setBool:enabled forKey:RFDefaultsKey];
     [NSNotificationCenter.defaultCenter postNotificationName:@"com.christianselig.PostCellAppearanceUpdated"
                                                      object:nil];
@@ -135,7 +136,7 @@ static NSString *RFCount(id link, id info, BOOL score) {
                   (display.length && [display rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location == NSNotFound)))
         return @"Vote";
     NSNumber *count = score ? RFNumber(link, @"score") : (RFNumber(link, @"commentCount") ?:
-        RFNumber(link, @"numberOfComments") ?: RFNumber(link, @"numComments"));
+        RFNumber(link, @"numberOfComments") ?: RFNumber(link, @"numComments") ?: RFNumber(link, @"totalComments"));
     if (count) {
         double value = count.doubleValue;
         if (fabs(value) >= 1000000) return [NSString stringWithFormat:@"%.1fM", value / 1000000];
@@ -459,7 +460,7 @@ UIColor *ApolloRedditFeedInk(void) {
 
 BOOL ApolloRedditFeedOwnsTouch(UIView *view) {
     for (UIView *v = view; v && ![v isKindOfClass:UITableViewCell.class]; v = v.superview)
-        if ([v isKindOfClass:RFActions.class] || [v isKindOfClass:RFHeader.class]) return YES;
+        if ([v isKindOfClass:RFActions.class] || [v isKindOfClass:RFHeader.class] || objc_getAssociatedObject(v, &RFChromeKey)) return YES;
     return NO;
 }
 
@@ -690,5 +691,60 @@ static void RFIconArrived(id cell) {
     if (size.height <= 1 || ![ApolloClassASLayout respondsToSelector:make]) return layout;
     return ((id (*)(id, SEL, id, CGSize))objc_msgSend)(ApolloClassASLayout, make, self,
         CGSizeMake(size.width, 1)) ?: layout;
+}
+%end
+
+#include "ApolloRedditThread.inc"
+
+%hook _TtC6Apollo23RichMediaHeaderCellNode
+- (id)layoutSpecThatFits:(struct ApolloTextureSizeRange)range {
+    return RFDiscussionLayout(self, %orig, range.max.width, YES);
+}
+- (void)layout {
+    %orig;
+    RFPlaceThread(self,YES);
+}
+- (void)didEnterVisibleState {
+    %orig;
+    RFPlaceThread(self,YES);
+}
+%end
+
+%hook _TtC6Apollo22CommentsHeaderCellNode
+- (id)layoutSpecThatFits:(struct ApolloTextureSizeRange)range {
+    return RFDiscussionLayout(self, %orig, range.max.width, NO);
+}
+- (void)layout {
+    %orig;
+    RFPlaceThread(self,NO);
+}
+- (void)didEnterVisibleState {
+    %orig;
+    RFPlaceThread(self,NO);
+}
+%end
+
+%hook _TtC6Apollo15CommentCellNode
+- (id)layoutSpecThatFits:(struct ApolloTextureSizeRange)range {
+    return RFCommentLayout(self, %orig, range.max.width);
+}
+- (void)layout {
+    %orig;
+    RFPlaceReplies(self);
+}
+- (void)didEnterVisibleState {
+    %orig;
+    RFPlaceReplies(self);
+}
+%end
+
+%hook _TtC6Apollo22CommentsViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    RFRequestThread((UIViewController *)self,nil);
+}
+- (void)viewDidLayoutSubviews {
+    %orig;
+    RFRequestThread((UIViewController *)self,nil);
 }
 %end

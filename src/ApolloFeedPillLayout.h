@@ -25,3 +25,16 @@ static inline ApolloFeedPills ApolloFeedPillLayout(double width, double scoreWid
     return (ApolloFeedPills){margin, gap, up, down, comments, shareX - action - gap, shareX, action,
                              two ? 88.0 : 44.0, two};
 }
+
+// The reply strip occupies the trailing part of its own content column.
+struct RFReplyLayout {
+    double width, more, reply, up, down;
+};
+static inline RFReplyLayout RFReplyLayoutForWidth(double column) {
+    double width = fmin(254, column - 16);
+    double reply = width >= 234 ? 84 : 44;
+    return {width,44,reply,width-reply-88,44};
+}
+static inline bool RFUseNewsSource(bool news, bool style, bool forYouCursor) {
+    return news && style && !forYouCursor;
+}

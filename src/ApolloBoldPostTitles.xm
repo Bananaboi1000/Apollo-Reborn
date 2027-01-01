@@ -8,7 +8,7 @@
 // [UIFont systemFontOfSize:<text size> weight:UIFontWeightRegular] (compact and
 // large differ by size only), and sets titleNode.attributedText. The comments-
 // header title runs the same code with isBolder=YES (UIFontWeightMedium,
-// +2pt) — Apollo's own "bolder" look, which this module leaves alone.
+// +2pt). The Reddit layout weights that variant too.
 //
 // The title font is re-weighted at the one sink every rebuild passes through:
 // ASTextNode's setAttributedText:. Doing it there — before ASDK measures the
@@ -121,7 +121,7 @@ static BOOL ApolloIsFeedPostTitleTextNode(ASDisplayNode *textNode) {
     if (!supernode || object_getClass(supernode) != sPostTitleNodeClass) return NO;
     if (object_getIvar(supernode, sPostTitleNodeTitleIvar) != textNode) return NO;
     BOOL isBolder = *(BOOL *)((char *)(__bridge void *)supernode + sPostTitleNodeIsBolderOffset);
-    return !isBolder;
+    return !isBolder || ApolloRedditFeedEnabled();
 }
 
 // `text` with every font run re-weighted (the poll glyph prefix rides along;

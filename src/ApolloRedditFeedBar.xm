@@ -9,12 +9,15 @@
 #import "ApolloSubredditSwitcherSheet.h"
 #import "ApolloSwiftRuntime.h"
 
+#include "ApolloRedditHome.inc"
+
 static char RFBarKey, RFVisibleKey;
 
 @interface RFFeedBar : UIView
 @property (nonatomic, weak) UIViewController *owner;
 @property (nonatomic, weak) UIView *title;
 @property (nonatomic) CGFloat savedAlpha;
+@property (nonatomic, strong) UIButton *searchPill;
 @property (nonatomic, strong) UIVisualEffectView *leftPill, *rightPill;
 @end
 
@@ -50,8 +53,17 @@ static UIVisualEffectView *RFPill(NSArray<UIButton *> *buttons) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
         _leftPill = RFPill(@[RFBarButton(@"line.3.horizontal", @"Communities", self, @selector(communities))]);
-        _rightPill = RFPill(@[RFBarButton(@"magnifyingglass", @"Search", self, @selector(search)),
-                             RFBarButton(@"plus", @"Create post", self, @selector(compose:))]);
+        _rightPill = RFPill(@[RFBarButton(@"plus", @"Create post", self, @selector(compose:))]);
+        _searchPill = RFBarButton(@"magnifyingglass.circle.fill", @"Search Reddit", self, @selector(search));
+        _searchPill.backgroundColor = UIColor.systemBackgroundColor;
+        _searchPill.layer.cornerRadius = 21;
+        _searchPill.layer.borderWidth = .5;
+        _searchPill.layer.borderColor = [UIColor colorWithWhite:.45 alpha:.45].CGColor;
+        _searchPill.titleLabel.font = [UIFont systemFontOfSize:16];
+        _searchPill.titleLabel.adjustsFontSizeToFitWidth = YES;
+        _searchPill.tintColor = [UIColor colorWithRed:1 green:.27 blue:0 alpha:1];
+        [_searchPill setTitleColor:UIColor.secondaryLabelColor forState:UIControlStateNormal];
+        [self addSubview:_searchPill];
         [self addSubview:_leftPill];
         [self addSubview:_rightPill];
     }
@@ -60,10 +72,15 @@ static UIVisualEffectView *RFPill(NSArray<UIButton *> *buttons) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     self.leftPill.frame = CGRectMake(16, 0, 44, 44);
-    self.rightPill.frame = CGRectMake(CGRectGetWidth(self.bounds) - 104, 0, 88, 44);
+    CGFloat w = CGRectGetWidth(self.bounds);
+    self.rightPill.frame = CGRectMake(w - 60, 0, 44, 44);
+    self.searchPill.frame = CGRectMake(68, 1, MAX(0, w - 136), 42);
+    NSString *text = w >= 280 ? @"  Search Reddit" : @"";
+    if (![self.searchPill.currentTitle isEqualToString:text])
+        [self.searchPill setTitle:text forState:UIControlStateNormal];
 }
 - (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)event {
-    return CGRectContainsPoint(self.leftPill.frame, p) || CGRectContainsPoint(self.rightPill.frame, p);
+    return CGRectContainsPoint(self.searchPill.frame, p) || CGRectContainsPoint(self.leftPill.frame, p) || CGRectContainsPoint(self.rightPill.frame, p);
 }
 - (void)restoreTitle {
     if (self.title) self.title.alpha = self.savedAlpha;
@@ -116,6 +133,7 @@ static UIVisualEffectView *RFPill(NSArray<UIButton *> *buttons) {
 @end
 
 static void RFUpdateBar(UIViewController *posts) {
+    if (objc_getAssociatedObject(posts, &RFVisibleKey)) RFUpdateTabs(posts);
     RFFeedBar *bar = objc_getAssociatedObject(posts, &RFBarKey);
     UINavigationController *nav = posts.navigationController;
     UINavigationBar *host = nav.navigationBar;

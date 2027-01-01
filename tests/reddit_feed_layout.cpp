@@ -4,6 +4,17 @@
 #include <cstdio>
 
 int main() {
+    for (int w=210; w<=1200; ++w) {
+        auto r = RFReplyLayoutForWidth(w);
+        assert(r.width <= w - 16 && r.width <= 254);
+        assert(r.up >= 44 && r.more >= 44 && r.reply >= 44 && r.down >= 44);
+        assert(r.more + r.reply + r.up + r.down == r.width);
+    }
+    for (int flags=0; flags<8; ++flags) {
+        bool route = RFUseNewsSource(flags & 1, flags & 2, flags & 4);
+        assert(route == (flags == 3));
+    }
+    puts("Passed 991 reply widths and 8 News routing cases");
     unsigned cases = 0;
     for (int w = 160; w <= 1200; ++w) {
         for (int s : {0, 7, 16, 34, 77, 145}) {
