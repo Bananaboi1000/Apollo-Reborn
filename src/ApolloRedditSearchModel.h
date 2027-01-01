@@ -29,6 +29,7 @@ NSString *RFSearchAge(NSTimeInterval time, NSTimeInterval now);
 @property(nonatomic,strong) NSURLSessionTask *task;
 - (instancetype)initWithKind:(RFSearchTab)kind;
 - (NSString *)path;
+- (NSString *)pathForTerm:(NSString *)term;
 - (NSDictionary *)parametersForTerm:(NSString *)term;
 - (BOOL)appendResponse:(id)response term:(NSString *)term hide:(BOOL (^)(NSDictionary *post))hide;
 - (BOOL)appendComments:(id)response matching:(NSString *)term community:(NSString *)community;

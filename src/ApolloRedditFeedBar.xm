@@ -97,7 +97,7 @@ void RFCommunitySearch(UIViewController *owner, NSString *query) {
 @implementation RFFeedBar
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
-        _leftPill = RFPill(@[RFBarButton(@"line.3.horizontal", @"Communities", self, @selector(communities))]);
+        _leftPill = RFPill(@[RFBarButton(@"line.3.horizontal", @"Open community menu", self, @selector(communities))]);
         _rightPill = RFPill(@[RFBarButton(@"plus", @"Create post", self, @selector(compose:))]);
         _searchPill = RFBarButton(@"magnifyingglass.circle.fill", @"Search Reddit", self, @selector(search));
         _searchPill.backgroundColor = UIColor.systemBackgroundColor;
@@ -146,6 +146,7 @@ void RFCommunitySearch(UIViewController *owner, NSString *query) {
     [self removeFromSuperview];
 }
 - (void)communities {
+    if (RFOpenRedditDrawer(self.owner)) return;
     UIWindow *window = self.window;
     [self restoreTitle]; // Classic mode edits the title in place.
     if (!ApolloPresentPostsTabSubredditSheet(window)) {

@@ -178,8 +178,12 @@ static RFSearchHit *RFMakeHit(RFSearchTab kind, NSDictionary *d) {
 }
 - (NSArray<RFSearchHit *> *)hits { return _rows; }
 - (NSString *)path { return self.kind == RFSearchCommunities ? @"subreddits/search.json" : @"search.json"; }
+- (NSString *)pathForTerm:(NSString *)term {
+    return self.kind == RFSearchCommunities && !term.length ? @"subreddits/popular.json" : self.path;
+}
 - (NSDictionary *)parametersForTerm:(NSString *)term {
-    NSMutableDictionary *p = [@{@"q":term, @"raw_json":@"1", @"limit":@"25"} mutableCopy];
+    NSMutableDictionary *p = [@{@"raw_json":@"1", @"limit":@"25"} mutableCopy];
+    if (term.length) p[@"q"] = term;
     if (self.kind != RFSearchCommunities) p[@"type"] = self.kind == RFSearchProfiles ? @"user" : @"link";
     if (self.kind == RFSearchPosts) {
         p[@"sort"] = @"relevance";

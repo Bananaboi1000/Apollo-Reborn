@@ -258,6 +258,7 @@ static NSURLSessionTask *RFRead(id client, NSString *path, NSDictionary *paramet
 @property(nonatomic,strong) id account;
 @property(nonatomic,copy) NSString *initialText, *term;
 @property(nonatomic) RFSearchTab selected;
+@property(nonatomic) BOOL opensDirectory;
 @property(nonatomic) BOOL firstAppearance, waiting, committed, checkedExact, localDone;
 @property(nonatomic) NSUInteger nextPost, batchEnd, revision, mediaBudget;
 @property(nonatomic) CGFloat lastWidth;
@@ -272,17 +273,25 @@ static NSURLSessionTask *RFRead(id client, NSString *path, NSDictionary *paramet
 - (void)joinHit:(RFSearchHit *)hit;
 @end
 
-BOOL RFOpenRedditSearch(UIViewController *owner, NSString *text) {
+static BOOL RFShowSearch(UIViewController *owner, NSString *text, BOOL directory) {
     UINavigationController *nav = owner.navigationController;
     if (!ApolloRedditFeedEnabled() || !owner.viewIfLoaded.window || nav.topViewController != owner ||
         [owner isKindOfClass:RFRedditSearchController.class] || (text && !RFSearchTerm(text).length)) return NO;
     RFRedditSearchController *vc = [RFRedditSearchController new];
     vc.source = owner;
+    vc.opensDirectory = directory;
     vc.initialText = text;
     vc.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     [owner.view endEditing:YES];
     [nav pushViewController:vc animated:YES];
     return YES;
+}
+
+BOOL RFOpenRedditSearch(UIViewController *owner, NSString *text) {
+    return RFShowSearch(owner, text, NO);
+}
+BOOL RFOpenCommunityDirectory(UIViewController *owner) {
+    return RFShowSearch(owner, nil, YES);
 }
 
 @implementation RFRedditSearchController
@@ -399,11 +408,11 @@ BOOL RFOpenRedditSearch(UIViewController *owner, NSString *text) {
     }
     if (self.firstAppearance) {
         self.firstAppearance = NO;
-        if (!self.term.length) [self.field becomeFirstResponder];
+        if (!self.term.length && !self.opensDirectory) [self.field becomeFirstResponder];
         else { self.committed = YES; [self startVisible]; }
     } else {
         [self render];
-        if (self.term.length) [self startVisible];
+        if (self.term.length || self.selected == RFSearchCommunities) [self startVisible];
     }
 }
 - (void)viewWillDisappear:(BOOL)animated {
@@ -483,7 +492,7 @@ BOOL RFOpenRedditSearch(UIViewController *owner, NSString *text) {
     [self.offsets removeAllObjects];
     self.table.contentOffset = CGPointZero;
     if (!self.term.length) {
-        self.selected = RFSearchAll;
+        self.selected = self.opensDirectory ? RFSearchCommunities : RFSearchAll;
         [self layoutStrip:NO];
         self.recent = [[RFSearchPage alloc] initWithKind:RFSearchCommunities];
         NSMutableArray *recent = [NSMutableArray new];
@@ -496,6 +505,7 @@ BOOL RFOpenRedditSearch(UIViewController *owner, NSString *text) {
 }
 - (void)edited:(UITextField *)field {
     [self resetQuery:field.text];
+    if (!self.term.length && self.selected == RFSearchCommunities) { [self startVisible]; return; }
     self.waiting = self.term.length > 0;
     [self render];
     if (!self.waiting || field.markedTextRange || self.term.length < 2) return;
@@ -532,7 +542,8 @@ BOOL RFOpenRedditSearch(UIViewController *owner, NSString *text) {
 }
 - (void)startVisible {
     self.waiting = NO;
-    if (!self.term.length || ![self accept:self.revision]) { [self render]; return; }
+    if ((!self.term.length && self.selected != RFSearchCommunities) ||
+        ![self accept:self.revision]) { [self render]; return; }
     RFSearchPage *posts = self.pages[@(RFSearchPosts)];
     RFSearchPage *subs = self.pages[@(RFSearchCommunities)];
     RFSearchPage *users = self.pages[@(RFSearchProfiles)];
@@ -557,12 +568,13 @@ BOOL RFOpenRedditSearch(UIViewController *owner, NSString *text) {
         [ApolloTagFilterStore effectiveValueForKey:ApolloTagFilterOverrideSpoilerKey inSubreddit:name];
 }
 - (void)loadPage:(RFSearchPage *)page {
-    if (!page || page.busy || !self.term.length || ![self accept:self.revision]) return;
+    if (!page || page.busy || (!self.term.length && page.kind != RFSearchCommunities) ||
+        ![self accept:self.revision]) return;
     page.started = page.busy = YES;
     page.failed = NO;
     NSUInteger revision = self.revision;
     __weak RFRedditSearchController *weak = self;
-    page.task = RFRead(self.reader,page.path,[page parametersForTerm:self.term],^(id result, NSError *error) {
+    page.task = RFRead(self.reader,[page pathForTerm:self.term],[page parametersForTerm:self.term],^(id result, NSError *error) {
         RFRedditSearchController *vc = weak;
         if (![vc accept:revision]) return;
         page.task = nil;
@@ -669,7 +681,7 @@ BOOL RFOpenRedditSearch(UIViewController *owner, NSString *text) {
     if (self.viewIfLoaded.window && [self accept:self.revision]) [self render];
 }
 - (NSString *)membership:(RFSearchHit *)hit {
-    if (!sSubredditShowJoinButton || !self.account || !self.term.length) return nil;
+    if (!sSubredditShowJoinButton || !self.account || (!self.term.length && self.selected != RFSearchCommunities)) return nil;
     if ([self.joining containsObject:hit.name.lowercaseString]) return @"Joining…";
     BOOL joined = hit.subscribed.boolValue;
     BOOL known = ApolloAccountSubscriptionListState(hit.name,&joined);
@@ -755,7 +767,7 @@ BOOL RFOpenRedditSearch(UIViewController *owner, NSString *text) {
     NSString *message = nil, *action = nil, *extra = nil;
     SEL extraAction = NULL;
     BOOL busy = NO;
-    if (!self.term.length) {
+    if (!self.term.length && self.selected != RFSearchCommunities) {
         [self addSection:@"Recently visited" kind:RFSearchCommunities hits:self.recent.hits];
         if (!self.sections.count) message = @"Find a community, post, or profile";
     } else if (self.waiting) {

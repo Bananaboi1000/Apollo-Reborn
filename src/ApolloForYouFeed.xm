@@ -68,7 +68,7 @@
 #import "ApolloRedditHome.h"
 #include <atomic>
 
-// News and Popular are mutually exclusive temporary sources for Home.
+// The alternate listings are temporary and never change Apollo's default sort.
 static std::atomic<RFHomeTab> RFHomeListing{RFHomeFollowing};
 #import "ApolloGalleryFilters.h"
 #import "ApolloGallerySource.h"
@@ -709,7 +709,10 @@ NSInteger RFHomeSelection(void) {
 }
 
 void RFChooseHome(UIViewController *owner, NSInteger tab) {
-    if (!RFIsHome(owner) || tab < 0 || tab >= RFHomeTabCount || tab == RFHomeSelection()) return;
+    if (!RFIsHome(owner) || tab < 0 || tab > RFHomeLatest) return;
+    // Latest temporarily shows Following sorted by New. Tapping Following
+    // again should return to the account's normal Home sort.
+    if (tab == RFHomeSelection() && RFHomeListing.load() != RFHomeLatest) return;
     if (tab == RFHomeForYou) {
         // Only change the source after Apollo's own sign-in succeeds.
         ApolloFYActivate(owner);

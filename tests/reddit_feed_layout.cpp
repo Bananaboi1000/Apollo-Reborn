@@ -10,17 +10,20 @@ static void testHome() {
     static_assert(RFHomeTabCount == 4 && RFHomePopular == 3, "Popular follows News");
     assert(RFSelectedHomeTab(RFHomeFollowing, true) == RFHomeForYou);
     assert(RFSelectedHomeTab(RFHomeFollowing, false) == RFHomeFollowing);
+    assert(RFSelectedHomeTab(RFHomeLatest, true) == RFHomeFollowing);
+    assert(RFSelectedHomeTab(RFHomeLatest, false) == RFHomeFollowing);
     for (auto tab : {RFHomeNews, RFHomePopular}) {
         assert(RFSelectedHomeTab(tab, false) == tab);
         assert(RFSelectedHomeTab(tab, true) == tab);
     }
-    for (auto tab : {RFHomeForYou, RFHomeFollowing, RFHomeNews, RFHomePopular}) {
+    for (auto tab : {RFHomeForYou, RFHomeFollowing, RFHomeNews, RFHomePopular, RFHomeLatest}) {
         for (int flags = 0; flags < 4; ++flags) {
             const char *path = RFHomeListingPath(tab, flags & 1, flags & 2);
             if (flags != 1 || tab < RFHomeNews) assert(!path);
             else if (tab == RFHomeNews)
                 assert(path && !strcmp(path, "r/news+worldnews+science+technology/new.json"));
-            else assert(path && !strcmp(path, "r/popular/hot.json"));
+            else if (tab == RFHomePopular) assert(path && !strcmp(path, "r/popular/hot.json"));
+            else assert(path && !strcmp(path, "new.json"));
         }
     }
     for (int width = 176; width <= 1200; ++width) {
@@ -45,7 +48,7 @@ static void testHome() {
             }
         }
     }
-    puts("Passed 1025 four-tab widths, 16 listing routes and 120 cover search states");
+    puts("Passed 1025 four-tab widths, 20 listing routes and 120 cover search states");
 }
 
 #ifdef __OBJC__
@@ -60,7 +63,7 @@ static void testNewsRefresh() {
         assert(empty[@"_"]);
         NSDictionary *next = @{@"after": @"t3_next"};
         assert(RFHomeListingParameters(RFHomeNews, false, next) == next);
-        for (auto tab : {RFHomeFollowing, RFHomeForYou, RFHomePopular})
+        for (auto tab : {RFHomeFollowing, RFHomeForYou, RFHomePopular, RFHomeLatest})
             assert(RFHomeListingParameters(tab, true, initial) == initial);
         puts("Passed fresh News requests, original parameters, pagination and isolated feeds");
     }

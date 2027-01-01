@@ -23,7 +23,7 @@ jobs:
           xcrun clang++ -std=c++17 -Wall -Wextra -Werror -fobjc-arc -framework Foundation \
             -x objective-c++ tests/reddit_feed_layout.cpp -o "$RUNNER_TEMP/layout-test"
           "$RUNNER_TEMP/layout-test"
-      - name: Test the native search layout and Reddit response handling
+      - name: Test the community drawer, native search and Reddit response handling
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror tests/reddit_search_layout.cpp -o "$RUNNER_TEMP/search-layout"
           "$RUNNER_TEMP/search-layout"
@@ -96,6 +96,9 @@ jobs:
               dylibs = [name for name in z.namelist() if name.startswith('Payload/') and name.endswith(('/ApolloReborn.dylib','/ApolloImprovedCustomApi.dylib'))]
               module = next(z.read(path) for path in dylibs if b'ApolloReborn.RedditFeedCards' in z.read(path))
               for feature in (b'RFRedditSearchController', b'RFSearchCell', b'RFSearchPage', b'RFSearchField',
+                              b'RFCommunityDrawer', b'RFDrawerCell', b'Explore Communities', b'Start a Community',
+                              b'Recently Visited', b'Your Communities', b'subreddits/popular.json', b'Latest',
+                              b'[NativeSearch] detached idle search controller from %s',
                               b'subreddits/search.json', b'Matches in related posts', b'RFCommunityPanel', b'RFComposerControls', b'Community highlights', b'Use Apollo controls for this draft',
                               b'RFHomeTabs', b'Popular posts across Reddit', b'r/popular/hot.json', b'Search Reddit', b'RFProfile', b'submissionsByUserWithUsername:pagination:completion:',
                               b'commentsByUserWithUsername:pagination:completion:', b'RFDiscussionHeading', b'RFThreadStyle', b'RFReplyButtons',

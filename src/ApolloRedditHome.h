@@ -1,11 +1,14 @@
 #pragma once
 #include <math.h>
+#include <stdbool.h>
+#include <stddef.h>
 
-enum RFHomeTab {
-    RFHomeForYou, RFHomeFollowing, RFHomeNews, RFHomePopular, RFHomeTabCount
-};
+typedef enum {
+    RFHomeForYou, RFHomeFollowing, RFHomeNews, RFHomePopular, RFHomeTabCount,
+    RFHomeLatest = RFHomeTabCount  // Drawer shortcut, no fifth tab.
+} RFHomeTab;
 
-enum RFBarMode { RFBarNative, RFBarRedditSearch, RFBarCommunity };
+typedef enum { RFBarNative, RFBarRedditSearch, RFBarCommunity } RFBarMode;
 
 static inline RFBarMode RFCoverBarMode(double width, double height, bool community,
                                       bool active, bool hasQuery) {
@@ -17,16 +20,18 @@ static inline RFBarMode RFCoverBarMode(double width, double height, bool communi
 // Following means the ordinary Home listing. For You is still owned by
 // Apollo's per-account preference and is selected only after sign-in.
 static inline RFHomeTab RFSelectedHomeTab(RFHomeTab listing, bool forYou) {
+    if (listing == RFHomeLatest) return RFHomeFollowing;
     if (listing == RFHomeNews || listing == RFHomePopular) return listing;
     return forYou ? RFHomeForYou : RFHomeFollowing;
 }
 
 // Called for Home listings only. The same path serves refresh and pagination.
 static inline const char *RFHomeListingPath(RFHomeTab listing, bool style, bool forYouCursor) {
-    if (!style || forYouCursor) return nullptr;
+    if (!style || forYouCursor) return NULL;
     if (listing == RFHomeNews) return "r/news+worldnews+science+technology/new.json";
     if (listing == RFHomePopular) return "r/popular/hot.json";
-    return nullptr;
+    if (listing == RFHomeLatest) return "new.json";
+    return NULL;
 }
 
 #ifdef __OBJC__

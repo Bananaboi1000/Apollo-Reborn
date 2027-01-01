@@ -1,4 +1,5 @@
 #import "../src/ApolloRedditSearchModel.h"
+#import "../src/ApolloRedditDrawerModel.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -9,8 +10,33 @@ static NSDictionary *listing(NSArray *items, NSString *cursor) {
     return @{@"kind":@"Listing",@"data":@{@"children":items,@"after":cursor ?: NSNull.null}};
 }
 
+static void testDrawer(void) {
+    for (int w=240; w<=1400; ++w) {
+        double panel = RFDrawerWidth(w);
+        assert(panel > 0 && panel <= 380 && panel + 54 <= w);
+        assert(!RFDrawerShouldClose(5,-10,panel));
+        assert(RFDrawerShouldClose(3,-600,panel));
+        assert(RFDrawerShouldClose(panel/2,-60,panel));
+        assert(!RFDrawerShouldClose(panel/2,350,panel));
+    }
+    assert(RFDrawerWidth(461) == 350);
+    NSArray *items = @[@"r/Tools", @"u/UserAccount", @" /r/Birds/ ", @"tools", NSNull.null,
+                       @"u_test", @"bad+multi", @"News", @"BIRDS"];
+    NSArray *favorites = @[@"Tools", @"u/Other", @"r/Games"];
+    assert(([RFDrawerNames(items,favorites,YES) isEqual:@[@"Tools", @"Games", @"Birds", @"News"]]));
+    assert(([RFDrawerNames(items,nil,NO) isEqual:@[@"Tools", @"Birds", @"News"]]));
+    assert(RFDrawerNames(nil,nil,YES).count == 0);
+    assert(([RFDrawerChangingFavorite(favorites,@"games",NO) isEqual:@[@"Tools",@"u/Other"]]));
+    assert([RFDrawerChangingFavorite(favorites,@"tools",YES) isEqual:favorites]);
+    assert([RFDrawerChangingFavorite(favorites,@"../other",YES) isEqual:favorites]);
+    assert([RFDrawerChangingFavorite(favorites,@"News",YES).lastObject isEqual:@"News"]);
+    assert(favorites.count == 3);
+    puts("Passed drawer layout, dismiss gestures, recent visits, subscriptions and stars");
+}
+
 int main(void) {
     @autoreleasepool {
+        testDrawer();
         assert(([RFSearchTitles() isEqual:@[@"All",@"Posts",@"Communities",@"Media",@"Comments",@"Profiles"]]));
         assert([RFSearchTerm(@" /r/SampleClub/ \n") isEqual:@"SampleClub"]);
         assert([RFSearchTerm(@"u/Example-1") isEqual:@"Example-1"]);
@@ -22,6 +48,9 @@ int main(void) {
         assert([RFSearchCount(427000) isEqual:@"427k"]);
         RFSearchPage *subs = [[RFSearchPage alloc] initWithKind:RFSearchCommunities];
         assert([subs.path isEqual:@"subreddits/search.json"]);
+        assert([[subs pathForTerm:@""] isEqual:@"subreddits/popular.json"]);
+        assert(![subs parametersForTerm:@""][@"q"]);
+        assert([[subs pathForTerm:@"sample"] isEqual:subs.path]);
         NSDictionary *exact = child(@"t5",@{@"display_name":@"SampleClub",@"subscribers":@427000,
             @"user_is_subscriber":@NO,@"public_description":@"One &amp; two"});
         NSDictionary *similar = child(@"t5",@{@"display_name":@"SampleClub2"});
@@ -32,6 +61,7 @@ int main(void) {
         assert([subs.hits.firstObject.summary isEqual:@"One & two"]);
         assert([subs.hits.firstObject.subscribed isEqual:@NO]);
         assert([[subs parametersForTerm:@"test"][@"after"] isEqual:@"t5_123"]);
+        assert([[subs parametersForTerm:@""][@"after"] isEqual:@"t5_123"]);
         assert([subs appendResponse:first term:@"sampleclub" hide:nil]);
         assert(!subs.after && subs.hits.count == 2);
         [subs prependExactCommunity:@{@"display_name":@"Wrong"} term:@"Mystery"];
