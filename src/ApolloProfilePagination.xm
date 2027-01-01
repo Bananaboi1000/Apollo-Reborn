@@ -17,6 +17,7 @@
 #import <objc/runtime.h>
 #import "ApolloCommon.h"
 #import "ApolloSwiftRuntime.h"
+#import "ApolloRedditFeed.h"
 
 typedef void (^ApolloProfileOverviewCompletion)(NSArray *items, id pagination, NSError *error);
 
@@ -203,7 +204,19 @@ static BOOL ApolloProfilePageIsAccountTab(UIViewController *owner) {
 %hook RDKClient
 
 - (id)overviewOfUserWithUsername:(id)username pagination:(id)pagination completion:(ApolloProfileOverviewCompletion)completion {
-    return %orig(username, pagination, ApolloProfilePageWrapCompletion(pagination, completion));
+    // Never infer the active profile from the current username. Only the
+    // owning controller can opt a page into one of these native listings.
+    ApolloProfilePageBinding *binding = ApolloProfilePageBindingForRequest(pagination);
+    NSInteger section = RFProfileListing(binding.owner);
+    ApolloProfileOverviewCompletion deliver = ApolloProfilePageWrapCompletion(pagination, completion);
+    if ((section == 0 || section == 1) && deliver) {
+        SEL route = section == 0 ? @selector(submissionsByUserWithUsername:pagination:completion:)
+                                 : @selector(commentsByUserWithUsername:pagination:completion:);
+        if ([(id)self respondsToSelector:route])
+            return ((id (*)(id, SEL, id, id, ApolloProfileOverviewCompletion))objc_msgSend)(
+                self, route, username, pagination, deliver);
+    }
+    return %orig(username, pagination, deliver);
 }
 
 %end

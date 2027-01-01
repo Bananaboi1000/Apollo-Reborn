@@ -11,4 +11,7 @@ BOOL RFIsHome(UIViewController *owner);
 NSInteger RFHomeSelection(void);
 void RFChooseHome(UIViewController *owner, NSInteger tab);
 void RFExitNews(void);
+// Modes are scoped to an opted-in, attached, own-profile controller.
+NSInteger RFProfileListing(UIViewController *owner);
+void RFProfileShowListing(UITableView *table, BOOL show);
 __END_DECLS

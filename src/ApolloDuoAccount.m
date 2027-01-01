@@ -1,4 +1,5 @@
 #import "ApolloDuoAccount.h"
+#import "ApolloRedditFeed.h"
 #import "ApolloThemeRuntime.h"
 #import "ApolloDuoSplitView.h"
 #import "ApolloCommon.h"
@@ -202,7 +203,28 @@ static void ApolloDuoCollectProfileIcons(id node, NSMutableDictionary *images) {
 }
 @end
 
-static char kOverviewTable, kOverviewBoundary, kOverviewEmptyView;
+static char kOverviewTable, kOverviewBoundary, kOverviewEmptyView, kRFListing;
+
+static BOOL RFListingActive(UITableView *table) {
+    return objc_getAssociatedObject(table,&kRFListing) && ApolloRedditFeedEnabled() &&
+        !objc_getAssociatedObject(table,&kOverviewTable);
+}
+
+// Preserve the Texture index paths. The profile menu is available on About.
+void RFProfileShowListing(UITableView *table, BOOL show) {
+    if (!table || (objc_getAssociatedObject(table,&kRFListing) != nil) == (show != NO)) return;
+    objc_setAssociatedObject(table,&kRFListing,show ? @YES : nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(table,&kOverviewBoundary,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UITableView *weakTable = table;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UITableView *live = weakTable;
+        if (!live.window || live.hasUncommittedUpdates || RFListingActive(live) != show) return;
+        [UIView performWithoutAnimation:^{
+            [live beginUpdates];
+            [live endUpdates];
+        }];
+    });
+}
 
 BOOL ApolloDuoAccountIsOverviewTable(UITableView *table) {
     return [objc_getAssociatedObject(table, &kOverviewTable) boolValue];
@@ -277,7 +299,8 @@ static BOOL ApolloDuoAccountNodeIsOverview(id node) {
 }
 
 BOOL ApolloDuoAccountHidesProfileRow(UITableView *table, NSIndexPath *path) {
-    if (!objc_getAssociatedObject(table, &kOverviewTable) || path.section != 0) return NO;
+    BOOL listing = RFListingActive(table);
+    if ((!listing && !objc_getAssociatedObject(table, &kOverviewTable)) || path.section != 0) return NO;
     SEL nodeSelector = NSSelectorFromString(@"nodeForRowAtIndexPath:");
     if (![table respondsToSelector:nodeSelector]) return NO;
     // Ask the data source, not UITableView's geometry cache: asking the latter
@@ -296,8 +319,9 @@ BOOL ApolloDuoAccountHidesProfileRow(UITableView *table, NSIndexPath *path) {
         if (menuPrefix == row && menuNode) menuPrefix++;
         menuOnly = menuOnly && menuNode;
         if (ApolloDuoAccountNodeIsOverview(node)) {
-            objc_setAssociatedObject(table, &kOverviewBoundary, @[@(count), [NSValue valueWithPointer:(__bridge void *)first], @(row)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            return path.row < row;
+            NSInteger boundary = row + (listing ? 1 : 0);
+            objc_setAssociatedObject(table, &kOverviewBoundary, @[@(count), [NSValue valueWithPointer:(__bridge void *)first], @(boundary)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            return path.row < boundary;
         }
     }
     // A hidden/empty activity response can contain only the native profile menu,
@@ -423,7 +447,7 @@ static UIViewController *ApolloDuoAccountTableOwner(UITableView *table) {
 // display. Closed, landscape (hosted dashboard) and regular phones return NO.
 static BOOL ApolloDuoAccountGridApplies(UITableView *table) {
     if (!NSThread.isMainThread || !ApolloDuoSplitIsUnfoldedPortrait()) return NO;
-    if (ApolloDuoAccountIsOverviewTable(table)) return NO;
+    if (ApolloDuoAccountIsOverviewTable(table) || RFListingActive(table)) return NO;
     if (![table respondsToSelector:NSSelectorFromString(@"nodeForRowAtIndexPath:")]) return NO;
     UIViewController *owner = ApolloDuoAccountTableOwner(table);
     return [NSStringFromClass(owner.class) isEqualToString:@"Apollo.ProfileViewController"]

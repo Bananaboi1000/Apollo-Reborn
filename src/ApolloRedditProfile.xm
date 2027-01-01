@@ -27,6 +27,46 @@ static BOOL RFUseProfile(UIView<RFIdentity> *header) {
         header.hostViewController && ApolloDuoSplitIsOwnAccountController(header.hostViewController);
 }
 
+// The selection belongs to one profile controller. Background page requests
+// can read its immutable index without touching views or account information.
+static char RFSelectionKey, RFRefreshKey;
+NSInteger RFProfileListing(UIViewController *owner) {
+    if (!owner || !ApolloRedditFeedEnabled()) return -1;
+    NSNumber *index = objc_getAssociatedObject(owner,&RFSelectionKey);
+    return index ? index.integerValue : -1;
+}
+
+static BOOL RFSelectListing(UIView<RFIdentity> *header, NSInteger index) {
+    UIViewController *owner = header.hostViewController;
+    SEL reload = @selector(refreshControlActivatedWithSender:);
+    if (![owner respondsToSelector:reload]) return NO;
+    UIView *ancestor = header.superview;
+    while (ancestor && ![ancestor isKindOfClass:UITableView.class]) ancestor = ancestor.superview;
+    UITableView *table = (UITableView *)ancestor;
+    if (index >= 0 && (!table || ApolloDuoAccountIsOverviewTable(table))) return NO;
+    if (index == 0 || index == 1) {
+        Class client = NSClassFromString(@"RDKClient");
+        SEL route = index == 0 ? @selector(submissionsByUserWithUsername:pagination:completion:)
+                               : @selector(commentsByUserWithUsername:pagination:completion:);
+        if (!client || !class_getInstanceMethod(client,route) ||
+            !class_getInstanceVariable(owner.class, "pagination")) return NO;
+    }
+    RFProfileShowListing(table,index == 0 || index == 1);
+    NSNumber *previous = objc_getAssociatedObject(owner,&RFSelectionKey);
+    if (previous ? previous.integerValue == index : index < 0) return YES;
+    objc_setAssociatedObject(owner,&RFSelectionKey,index < 0 ? nil : @(index),OBJC_ASSOCIATION_RETAIN);
+    if (objc_getAssociatedObject(owner,&RFRefreshKey)) return YES;
+    objc_setAssociatedObject(owner,&RFRefreshKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIViewController *weakOwner = owner;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *vc = weakOwner;
+        if (!vc) return;
+        objc_setAssociatedObject(vc,&RFRefreshKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (vc.isViewLoaded) ((void (*)(id,SEL,id))objc_msgSend)(vc,reload,nil);
+    });
+    return YES;
+}
+
 static UILabel *RFWhite(CGFloat size, BOOL heavy) {
     UILabel *v = [UILabel new];
     v.font = [UIFont systemFontOfSize:size weight:heavy ? UIFontWeightBold : UIFontWeightRegular];
@@ -155,11 +195,12 @@ static NSString *RFAccountAge(NSTimeInterval created) {
         ((void (*)(id,SEL,id))objc_msgSend)(vc, action, ApolloObjectIvar(vc, "accountsBarButtonItem") ?: self.account);
 }
 - (void)choose:(UIButton *)button {
+    if (button.tag == self.selection && RFProfileListing(self.header.hostViewController) == self.selection) return;
     self.selection = button.tag;
-    self.face.hidden = button.tag == 2 && !self.face.hidden;
-    if (button.tag == 2 && !self.face.hidden) self.selection = 0;
+    self.face.hidden = self.selection == 2;
     [self setNeedsLayout];
-    if (button.tag < 2) ApolloDuoAccountOpenShortcut(self.header.hostViewController, button.currentTitle);
+    if (!RFSelectListing(self.header,button.tag) && button.tag < 2)
+        ApolloDuoAccountOpenShortcut(self.header.hostViewController,button.currentTitle);
 }
 - (void)configure:(UIView<RFIdentity> *)header {
     self.header = header;
@@ -168,9 +209,11 @@ static NSString *RFAccountAge(NSTimeInterval created) {
         self.user = user;
         self.avatarURL = nil;
         self.image.image = nil;
-        self.face.hidden = NO;
-        self.selection = 0;
     }
+    NSInteger selected = RFProfileListing(header.hostViewController);
+    self.selection = selected >= 0 ? selected : 0;
+    self.face.hidden = self.selection == 2;
+    RFSelectListing(header,self.selection);
     ApolloUserProfileCache *cache = [ApolloUserProfileCache sharedCache];
     ApolloUserProfileInfo *profile = [cache cachedInfoForUsername:user];
     self.name.text = profile.displayName.length ? profile.displayName : user;
@@ -256,6 +299,8 @@ static char RFProfileKey;
     RFProfile *profile = objc_getAssociatedObject(header, &RFProfileKey);
     if (!RFUseProfile(header) || !header.username.length || CGRectGetHeight(header.bounds) < 290 ||
         CGRectGetWidth(header.bounds) < 190) {
+        if (profile && (!ApolloRedditFeedEnabled() || header.duoLandscape || !header.username.length))
+            RFSelectListing(header,-1);
         [profile removeFromSuperview];
         return;
     }
