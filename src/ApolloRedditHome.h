@@ -17,6 +17,23 @@ static inline RFBarMode RFCoverBarMode(double width, double height, bool communi
     return hasQuery ? RFBarNative : RFBarRedditSearch;
 }
 
+// The cover's global search pill can appear on other Posts pages too.
+// Only redirect a real Back from the Home feed.
+static inline bool RFHomeDrawerBack(RFBarMode mode, bool home, bool hasBack) {
+    return mode == RFBarRedditSearch && home && hasBack;
+}
+
+static inline double RFDrawerPullProgress(double dx, double width) {
+    return width > 0 ? fmin(1, fmax(0, dx / width)) : 0;
+}
+
+// A deliberate pull or a shorter, quick flick commits. Reversing the
+// gesture or an interruption always leaves Home in place.
+static inline bool RFDrawerPullOpens(double dx, double vx, double width, bool released) {
+    if (!released || width <= 0 || vx < -200) return false;
+    return RFDrawerPullProgress(dx, width) >= .30 || (dx >= 44 && vx >= 550);
+}
+
 // Following means the ordinary Home listing. For You is still owned by
 // Apollo's per-account preference and is selected only after sign-in.
 static inline RFHomeTab RFSelectedHomeTab(RFHomeTab listing, bool forYou) {

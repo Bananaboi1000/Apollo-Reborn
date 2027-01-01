@@ -1,6 +1,7 @@
 // The cover menu is presented over the current scene, so opening it leaves
 // Apollo's feed, scroll position and native jump-bar delegate in place.
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 #import <SafariServices/SafariServices.h>
 #import "ApolloRedditDrawerModel.h"
 #import "ApolloRedditFeed.h"
@@ -123,7 +124,8 @@ static UIImage *RFMenuMark(BOOL badge) {
 - (void)dealloc { [_request cancel]; }
 @end
 
-@interface RFCommunityDrawer : UIViewController <UITableViewDelegate,UITableViewDataSource,UIGestureRecognizerDelegate>
+@interface RFCommunityDrawer : UIViewController <UITableViewDelegate,UITableViewDataSource,UIGestureRecognizerDelegate,
+    UIViewControllerTransitioningDelegate, UIViewControllerAnimatedTransitioning>
 @property(nonatomic,weak) UIViewController *owner;
 @property(nonatomic,weak) id account;
 @property(nonatomic,copy) NSString *username;
@@ -134,22 +136,74 @@ static UIImage *RFMenuMark(BOOL badge) {
 @property(nonatomic,copy) NSSet<NSString *> *stars;
 @property(nonatomic,copy) NSDictionary<NSString *, NSURL *> *icons;
 @property(nonatomic) BOOL allRecent, hideResources, hideCommunities, opened, closing;
+@property(nonatomic,strong) UIPercentDrivenInteractiveTransition *openingPull;
+@property(nonatomic) CGFloat pullWidth;
+- (BOOL)sameAccount;
 - (void)refreshMenu;
 - (void)close;
 @end
 
-BOOL RFOpenRedditDrawer(UIViewController *owner) {
-    if (!owner.viewIfLoaded.window || owner.navigationController.topViewController != owner ||
-        !ApolloRedditFeedEnabled()) return NO;
-    if (owner.presentedViewController || owner.navigationController.presentedViewController) return YES;
+static RFCommunityDrawer *RFDrawerForOwner(UIViewController *owner) {
     RFCommunityDrawer *menu = [RFCommunityDrawer new];
     menu.owner = owner;
     menu.account = ApolloActiveAccountClient();
     menu.username = ApolloActiveAccountUsername().lowercaseString ?: @"";
     menu.modalPresentationStyle = UIModalPresentationOverFullScreen;
     menu.modalPresentationCapturesStatusBarAppearance = NO;
+    return menu;
+}
+
+BOOL RFOpenRedditDrawer(UIViewController *owner) {
+    if (!owner.viewIfLoaded.window || owner.navigationController.topViewController != owner ||
+        !ApolloRedditFeedEnabled()) return NO;
+    if (owner.presentedViewController || owner.navigationController.presentedViewController) return YES;
     [owner.view endEditing:YES];
-    [owner presentViewController:menu animated:NO completion:nil];
+    [owner presentViewController:RFDrawerForOwner(owner) animated:NO completion:nil];
+    return YES;
+}
+
+// A single native Back gesture owns one presentation. Never begin a pop
+// underneath it or hand a half-finished sequence back to the navigation stack.
+static char RFDrawerPullKey;
+BOOL RFHandleDrawerPull(UINavigationController *nav, UIPanGestureRecognizer *pan) {
+    RFCommunityDrawer *menu = objc_getAssociatedObject(pan, &RFDrawerPullKey);
+    UIViewController *owner = nav.topViewController;
+    if (pan.state == UIGestureRecognizerStateBegan) {
+        if (!RFIsHome(owner) || !RFProvidesRedditSearch(owner) || !owner.viewIfLoaded.window ||
+            nav.transitionCoordinator || owner.presentedViewController || nav.presentedViewController ||
+            nav.tabBarController.presentedViewController || nav.isBeingDismissed ||
+            [NSUserDefaults.standardUserDefaults boolForKey:@"DisableNavigationGestures"]) return NO;
+        CGFloat width = RFDrawerWidth(owner.view.window.bounds.size.width);
+        if (width < 1) return NO;
+        menu = RFDrawerForOwner(owner);
+        menu.pullWidth = width;
+        objc_setAssociatedObject(pan, &RFDrawerPullKey, menu, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!UIAccessibilityIsReduceMotionEnabled()) {
+            menu.openingPull = [UIPercentDrivenInteractiveTransition new];
+            menu.openingPull.completionCurve = UIViewAnimationCurveEaseOut;
+            menu.modalPresentationStyle = UIModalPresentationCustom;
+            menu.transitioningDelegate = menu;
+            [owner presentViewController:menu animated:YES completion:nil];
+        }
+        return YES;
+    }
+    if (!menu) return NO;
+    CGFloat dx = [pan translationInView:nav.view].x;
+    if (pan.state == UIGestureRecognizerStateChanged) {
+        [menu.openingPull updateInteractiveTransition:RFDrawerPullProgress(dx, menu.pullWidth)];
+        return YES;
+    }
+    objc_setAssociatedObject(pan, &RFDrawerPullKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    BOOL commit = RFDrawerPullOpens(dx, [pan velocityInView:nav.view].x, menu.pullWidth,
+        pan.state == UIGestureRecognizerStateEnded) && owner == menu.owner && owner.viewIfLoaded.window &&
+        RFIsHome(owner) && RFProvidesRedditSearch(owner) && [menu sameAccount];
+    if (menu.openingPull) {
+        if (commit) [menu.openingPull finishInteractiveTransition];
+        else [menu.openingPull cancelInteractiveTransition];
+    } else if (commit) {
+        // Reduce Motion uses the same threshold without moving the panel.
+        RFOpenRedditDrawer(owner);
+    }
     return YES;
 }
 
@@ -225,17 +279,48 @@ BOOL RFOpenRedditDrawer(UIViewController *owner) {
     if (!self.opened && !UIAccessibilityIsReduceMotionEnabled())
         self.panel.transform = CGAffineTransformMakeTranslation(-w,0);
 }
+- (id<UIViewControllerAnimatedTransitioning>)animationControllerForPresentedController:(UIViewController *)presented
+    presentingController:(UIViewController *)presenting sourceController:(UIViewController *)source {
+    return self;
+}
+- (id<UIViewControllerInteractiveTransitioning>)interactionControllerForPresentation:
+    (id<UIViewControllerAnimatedTransitioning>)animator {
+    return self.openingPull;
+}
+- (NSTimeInterval)transitionDuration:(id<UIViewControllerContextTransitioning>)context {
+    return .24;
+}
+- (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
+    self.view.frame = [context finalFrameForViewController:self];
+    [context.containerView addSubview:self.view];
+    [self.view layoutIfNeeded];
+    self.opened = YES;
+    self.panel.transform = CGAffineTransformMakeTranslation(-self.panel.bounds.size.width,0);
+    [UIView animateWithDuration:[self transitionDuration:context] delay:0 options:UIViewAnimationOptionCurveLinear
+        animations:^{
+            self.shade.alpha = 1;
+            self.panel.transform = CGAffineTransformIdentity;
+        } completion:^(__unused BOOL finished) {
+            BOOL cancelled = context.transitionWasCancelled;
+            if (cancelled) [self.view removeFromSuperview];
+            [context completeTransition:!cancelled];
+            self.openingPull = nil;
+        }];
+}
+- (void)announceMenu {
+    if (!self.closing) UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification,
+        [self.table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:RFMenuMain]]);
+}
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    if (self.opened) return;
+    if (self.opened) { [self announceMenu]; return; }
     self.opened = YES;
     [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : .24 delay:0
         options:UIViewAnimationOptionCurveEaseOut animations:^{
             self.shade.alpha = 1;
             self.panel.transform = CGAffineTransformIdentity;
         } completion:^(__unused BOOL finished) {
-            if (!self.closing) UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification,
-                [self.table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:RFMenuMain]]);
+            [self announceMenu];
         }];
 }
 - (void)finish:(void (^)(UIViewController *))action {

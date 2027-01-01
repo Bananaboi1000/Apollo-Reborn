@@ -13,6 +13,7 @@ void RFChooseHome(UIViewController *owner, NSInteger tab);
 void RFExitAlternateHomeFeed(void);
 BOOL RFProvidesRedditSearch(UIViewController *owner);
 BOOL RFOpenRedditDrawer(UIViewController *owner);
+BOOL RFHandleDrawerPull(UINavigationController *navigation, UIPanGestureRecognizer *pan);
 BOOL RFOpenCommunityDirectory(UIViewController *owner);
 // Modes are scoped to an opted-in, attached, own-profile controller.
 NSInteger RFProfileListing(UIViewController *owner);

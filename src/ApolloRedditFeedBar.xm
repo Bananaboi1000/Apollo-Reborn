@@ -13,14 +13,18 @@
 #include "ApolloRedditHome.inc"
 
 static char RFBarKey, RFVisibleKey;
+static NSString *const RFHomeBackID = @"ApolloReborn.RedditFeed.HomeDrawerBack";
 
 @interface RFFeedBar : UIView
 @property (nonatomic, weak) UIViewController *owner;
 @property (nonatomic, weak) UIView *title;
+@property (nonatomic, weak) UINavigationItem *drawerBackItem;
+@property (nonatomic, strong) UIAction *savedBackAction;
 @property (nonatomic) CGFloat savedAlpha;
 @property (nonatomic, strong) UIButton *searchPill;
 @property (nonatomic, strong) UIVisualEffectView *leftPill, *rightPill, *communityPill;
 @property (nonatomic) BOOL isCommunity;
+- (void)communities;
 @end
 
 static UIButton *RFBarButton(NSString *symbol, NSString *label, id target, SEL action) {
@@ -140,7 +144,29 @@ void RFCommunitySearch(UIViewController *owner, NSString *query) {
     if (self.isCommunity) return CGRectContainsPoint(self.communityPill.frame,p);
     return CGRectContainsPoint(self.searchPill.frame, p) || CGRectContainsPoint(self.leftPill.frame, p) || CGRectContainsPoint(self.rightPill.frame, p);
 }
+// Keep the system chevron, including its position on the Duo rail. UIKit
+// copies UIActions, so match by identifier when restoring the previous one.
+- (void)routeBackOnItem:(UINavigationItem *)item {
+    if (@available(iOS 16.0, *)) {
+        UINavigationItem *old = self.drawerBackItem;
+        if (old == item) return;
+        if ([old.backAction.identifier isEqualToString:RFHomeBackID])
+            old.backAction = self.savedBackAction;
+        self.drawerBackItem = item;
+        self.savedBackAction = item.backAction;
+        if (!item) return;
+        __weak RFFeedBar *weakBar = self;
+        item.backAction = [UIAction actionWithTitle:@"Open community menu" image:nil
+            identifier:RFHomeBackID handler:^(__unused UIAction *action) {
+                RFFeedBar *bar = weakBar;
+                UIViewController *owner = bar.owner;
+                if (bar.drawerBackItem && RFIsHome(owner) && RFProvidesRedditSearch(owner))
+                    [bar communities];
+            }];
+    }
+}
 - (void)restoreTitle {
+    [self routeBackOnItem:nil];
     if (self.title) self.title.alpha = self.savedAlpha;
     self.title = nil;
     [self removeFromSuperview];
@@ -271,7 +297,21 @@ static void RFUpdateBar(UIViewController *posts) {
     CGRect frame = CGRectMake(0, MAX(0, floor(CGRectGetMidY(host.bounds) - 22)), width, 44);
     if (!CGRectEqualToRect(bar.frame, frame)) bar.frame = frame;
     if (bar.superview != host) [host addSubview:bar];
+    BOOL hasBack = posts.navigationController.viewControllers.count > 1 && !posts.navigationItem.hidesBackButton;
+    [bar routeBackOnItem:RFHomeDrawerBack(mode, RFIsHome(posts), hasBack) ? posts.navigationItem : nil];
 }
+
+// Let Apollo arbitrate navigation vs. post actions, scrolling and galleries.
+// Route only the accepted whole-page Back pan. Once claimed, the drawer
+// consumes that pan through its terminal event, even if Home disappears.
+%hook _TtC6Apollo26ApolloNavigationController
+- (void)screenEdgePanned:(UIPanGestureRecognizer *)gesture {
+    UINavigationController *nav = (UINavigationController *)self;
+    if (gesture == ApolloObjectIvar(nav, "leftScreenEdgePanGestureRecognizer") &&
+        RFHandleDrawerPull(nav, gesture)) return;
+    %orig(gesture);
+}
+%end
 
 %hook _TtC6Apollo19PostsViewController
 - (void)viewDidAppear:(BOOL)animated {

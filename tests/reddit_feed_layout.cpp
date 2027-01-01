@@ -6,6 +6,31 @@
 #include <cstdio>
 #include <cstring>
 
+static void testHomeDrawer() {
+    for (auto mode : {RFBarNative, RFBarRedditSearch, RFBarCommunity}) {
+        for (int flags = 0; flags < 4; ++flags) {
+            bool home = flags & 1, back = flags & 2;
+            assert(RFHomeDrawerBack(mode,home,back) == (mode == RFBarRedditSearch && flags == 3));
+        }
+    }
+    assert(!RFDrawerPullOpens(500,1200,0,true));
+    assert(RFDrawerPullProgress(55,0) == 0);
+    for (int width = 240; width <= 380; ++width) {
+        assert(RFDrawerPullProgress(-1,width) == 0);
+        assert(RFDrawerPullProgress(width / 2.,width) == .5);
+        assert(RFDrawerPullProgress(width + 50,width) == 1);
+        assert(!RFDrawerPullOpens(-30,0,width,true));
+        assert(!RFDrawerPullOpens(20,1400,width,true));  // short swipe
+        assert(!RFDrawerPullOpens(44,549,width,true));
+        assert(RFDrawerPullOpens(44,550,width,true));    // flick
+        assert(!RFDrawerPullOpens(.29 * width,0,width,true));
+        assert(RFDrawerPullOpens(.31 * width,0,width,true));
+        assert(!RFDrawerPullOpens(.55 * width,-320,width,true));  // reversing
+        assert(!RFDrawerPullOpens(width,850,width,false));        // cancelled
+    }
+    puts("Passed Home Back routing and drawer pulls, reversals and cancellations at 141 widths");
+}
+
 static void testHome() {
     static_assert(RFHomeTabCount == 4 && RFHomePopular == 3, "Popular follows News");
     assert(RFSelectedHomeTab(RFHomeFollowing, true) == RFHomeForYou);
@@ -72,6 +97,7 @@ static void testNewsRefresh() {
 
 int main() {
     testHome();
+    testHomeDrawer();
 #ifdef __OBJC__
     testNewsRefresh();
 #endif
