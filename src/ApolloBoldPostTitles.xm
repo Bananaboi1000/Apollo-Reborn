@@ -142,6 +142,15 @@ static NSAttributedString *ApolloBoldPostTitleText(NSAttributedString *text) {
             bold = [bold fontWithSize:17];
         if (bold != value) [rewritten addAttribute:NSFontAttributeName value:bold range:range];
     }];
+    // The main feed title has the same contrast on opened and unread cards.
+    // Leave links, flair, attachments and community accents alone.
+    if (ApolloRedditFeedEnabled()) {
+        UIColor *ink = ApolloRedditFeedInk();
+        [text enumerateAttributesInRange:full options:0 usingBlock:^(NSDictionary *attrs, NSRange r, BOOL *stop) {
+            if (!attrs[NSLinkAttributeName] && !attrs[NSAttachmentAttributeName] && !attrs[NSBackgroundColorAttributeName])
+                [rewritten addAttribute:NSForegroundColorAttributeName value:ink range:r];
+        }];
+    }
     [rewritten addAttribute:kApolloBoldPostTitleAppliedAttribute value:@YES range:full];
     return rewritten;
 }

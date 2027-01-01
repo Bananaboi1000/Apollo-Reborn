@@ -7,7 +7,6 @@
 #import "ApolloCommon.h"
 #import "ApolloSwiftRuntime.h"
 #import "ApolloNativeActionMenus.h"
-#import "ApolloThemeRuntime.h"
 #import "ApolloTextureDecls.h"
 #import "ApolloRedditFeed.h"
 #import "ApolloFeedPillLayout.h"
@@ -132,7 +131,7 @@ static NSNumber *RFNumber(id link, NSString *key) {
 static NSString *RFCount(id link, id info, BOOL score) {
     id node = ApolloObjectIvar(info, score ? "pointsButtonNode" : "commentsInfoNode");
     NSString *display = [RFNodeText(node, 5) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (score && ([RFNumber(link, @"scoreHidden") boolValue] || [RFNumber(link, @"hideScore") boolValue] ||
+    if (score && ([RFNumber(link, @"isScoreHidden") boolValue] || [RFNumber(link, @"scoreHidden") boolValue] || [RFNumber(link, @"hideScore") boolValue] ||
                   (display.length && [display rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location == NSNotFound)))
         return @"Vote";
     NSNumber *count = score ? RFNumber(link, @"score") : (RFNumber(link, @"commentCount") ?:
@@ -279,11 +278,16 @@ static UIImage *RFIcon(RFAction action, BOOL filled) {
     return images[key];
 }
 
-static UIColor *RFInk(void) {
-    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-        return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? UIColor.whiteColor :
-            [UIColor colorWithRed:.09 green:.105 blue:.11 alpha:1];
-    }];
+UIColor *ApolloRedditFeedInk(void) {
+    static UIColor *ink;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        ink = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+            return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? UIColor.whiteColor :
+                [UIColor colorWithRed:.09 green:.105 blue:.11 alpha:1];
+        }];
+    });
+    return ink;
 }
 
 @interface RFButton : UIButton
@@ -364,7 +368,7 @@ static UIColor *RFInk(void) {
         BOOL selected = (b.tag == RFUp && vote == 0) || (b.tag == RFDown && vote == 1);
         b.selected = selected;
         b.glyph.image = RFIcon((RFAction)b.tag, selected);
-        UIColor *ink = selected ? (b.tag == RFUp ? UIColor.systemOrangeColor : UIColor.systemIndigoColor) : RFInk();
+        UIColor *ink = selected ? (b.tag == RFUp ? UIColor.systemOrangeColor : UIColor.systemIndigoColor) : ApolloRedditFeedInk();
         b.glyph.tintColor = ink;
         b.count.textColor = ink;
         [b setNeedsLayout];
@@ -422,7 +426,7 @@ static UIColor *RFInk(void) {
         [_community addSubview:_avatar];
         _name = [UILabel new];
         _name.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-        _name.textColor = RFInk();
+        _name.textColor = ApolloRedditFeedInk();
         [_community addSubview:_name];
         _age = [UILabel new];
         _age.font = [UIFont systemFontOfSize:13];
@@ -432,7 +436,7 @@ static UIColor *RFInk(void) {
         _more.tag = RFMore;
         _more.accessibilityLabel = @"More options";
         [_more setImage:RFIcon(RFMore, NO) forState:UIControlStateNormal];
-        _more.tintColor = RFInk();
+        _more.tintColor = ApolloRedditFeedInk();
         [self addSubview:_more];
     }
     return self;
@@ -476,7 +480,8 @@ BOOL ApolloRedditFeedOwnsTouch(UIView *view) {
         _opacities = [NSMapTable weakToStrongObjectsMapTable];
         _actions = [RFActions new];
         _header = [RFHeader new];
-        for (UIButton *button in [_actions.buttons arrayByAddingObject:_header.more])
+        [_header.more addTarget:self action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
+        for (UIButton *button in _actions.buttons)
             [button addTarget:self action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
         [_header.community addTarget:self action:@selector(visitCommunity)
                     forControlEvents:UIControlEventTouchUpInside];
@@ -526,7 +531,7 @@ BOOL ApolloRedditFeedOwnsTouch(UIView *view) {
     NSUInteger generation = ++self.voteGeneration;
     __weak RFCard *weakCard = self;
     __weak id original = ApolloObjectIvar(cell, "link");
-    for (NSNumber *delay in @[@.15, @.8, @2.5]) {
+    for (NSNumber *delay in @[@0.15, @0.8, @2.5]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             RFCard *card = weakCard;
@@ -580,7 +585,7 @@ BOOL ApolloRedditFeedOwnsTouch(UIView *view) {
     CGFloat mid = (m.upper && !CGRectIsNull(header)) ? CGRectGetMidY(header) : 19;
     CGFloat y = height - pills.height;
     if (m.large && !CGRectIsNull(info) && CGRectGetMidY(info) > height - m.bottom - 50)
-        y = MIN(y, floor(CGRectGetMidY(info) - 22));
+        y = MIN(y, floor(CGRectGetMidY(info) - 18));
     if (media) y = MAX(y, CGRectGetMaxY(RFFrame(media, host)));
     if (width < 160 || y < mid + 15 || y + pills.height > height + .5) {
         [self detach];

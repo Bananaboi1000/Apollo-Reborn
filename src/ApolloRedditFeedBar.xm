@@ -1,0 +1,169 @@
+// A cover-display header for Posts only. Keep the actual jump bar installed:
+// Apollo owns its search field, switcher delegate and navigation transitions.
+#import <UIKit/UIKit.h>
+#import "ApolloClasses.h"
+#import "ApolloCommon.h"
+#import "ApolloDuoRail.h"
+#import "ApolloNativeActionMenus.h"
+#import "ApolloRedditFeed.h"
+#import "ApolloSubredditSwitcherSheet.h"
+#import "ApolloSwiftRuntime.h"
+
+static char RFBarKey, RFVisibleKey;
+
+@interface RFFeedBar : UIView
+@property (nonatomic, weak) UIViewController *owner;
+@property (nonatomic, weak) UIView *title;
+@property (nonatomic) CGFloat savedAlpha;
+@property (nonatomic, strong) UIVisualEffectView *leftPill, *rightPill;
+@end
+
+static UIButton *RFBarButton(NSString *symbol, NSString *label, id target, SEL action) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    b.accessibilityLabel = label;
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:18
+        weight:UIImageSymbolWeightMedium];
+    [b setImage:[UIImage systemImageNamed:symbol withConfiguration:config] forState:UIControlStateNormal];
+    b.tintColor = UIColor.labelColor;
+    [b addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
+
+static UIVisualEffectView *RFPill(NSArray<UIButton *> *buttons) {
+    UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:
+        [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial]];
+    v.layer.cornerRadius = 22;
+    v.clipsToBounds = YES;
+    v.layer.borderWidth = .5;
+    v.layer.borderColor = [UIColor colorWithWhite:.5 alpha:.35].CGColor;
+    CGFloat x = 0;
+    for (UIButton *b in buttons) {
+        b.frame = CGRectMake(x, 0, 44, 44);
+        [v.contentView addSubview:b];
+        x += 44;
+    }
+    v.frame = CGRectMake(0, 0, x, 44);
+    return v;
+}
+
+@implementation RFFeedBar
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        _leftPill = RFPill(@[RFBarButton(@"line.3.horizontal", @"Communities", self, @selector(communities))]);
+        _rightPill = RFPill(@[RFBarButton(@"magnifyingglass", @"Search", self, @selector(search)),
+                             RFBarButton(@"plus", @"Create post", self, @selector(compose:))]);
+        [self addSubview:_leftPill];
+        [self addSubview:_rightPill];
+    }
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.leftPill.frame = CGRectMake(16, 0, 44, 44);
+    self.rightPill.frame = CGRectMake(CGRectGetWidth(self.bounds) - 104, 0, 88, 44);
+}
+- (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)event {
+    return CGRectContainsPoint(self.leftPill.frame, p) || CGRectContainsPoint(self.rightPill.frame, p);
+}
+- (void)restoreTitle {
+    if (self.title) self.title.alpha = self.savedAlpha;
+    self.title = nil;
+    [self removeFromSuperview];
+}
+- (void)communities {
+    UIWindow *window = self.window;
+    [self restoreTitle]; // Classic mode edits the title in place.
+    if (!ApolloPresentPostsTabSubredditSheet(window)) {
+        UINavigationController *nav = self.owner.navigationController;
+        SEL go = @selector(goToJumpBar);
+        if ([nav respondsToSelector:go]) ((void (*)(id, SEL))objc_msgSend)(nav, go);
+    }
+    [self.owner.viewIfLoaded setNeedsLayout];
+}
+- (void)search {
+    UIViewController *owner = self.owner;
+    UISearchController *search = owner.navigationItem.searchController;
+    if (search) {
+        [self restoreTitle];
+        search.active = YES;
+        [search.searchBar becomeFirstResponder];
+        return;
+    }
+    // Resolve the Search tab by content so reordered tabs still work.
+    UITabBarController *tabs = owner.tabBarController;
+    for (UIViewController *tab in tabs.viewControllers) {
+        UIViewController *root = [tab isKindOfClass:UINavigationController.class]
+            ? ((UINavigationController *)tab).viewControllers.firstObject : tab;
+        if ([root isKindOfClass:ApolloClassSearchViewController]) {
+            tabs.selectedViewController = tab;
+            return;
+        }
+    }
+    [self communities]; // A searchable subreddit list is available on older tab layouts.
+}
+- (void)compose:(UIButton *)sender {
+    UIViewController *owner = self.owner;
+    SEL menu = @selector(moreOptionsBarButtonItemTappedWithSender:);
+    if (![owner respondsToSelector:menu] || !sender.window) return;
+    dispatch_block_t open = ^{
+        ((void (*)(id, SEL, id))objc_msgSend)(owner, menu, sender);
+    };
+    id sheet = ApolloNativeActionMenuCaptureController(sender, open);
+    if (!sheet) return;
+    if (ApolloNativeActionMenuHasAction(sheet, 51)) ApolloNativeActionMenuInvokeAction(sheet, 51);
+    else open();
+}
+@end
+
+static void RFUpdateBar(UIViewController *posts) {
+    RFFeedBar *bar = objc_getAssociatedObject(posts, &RFBarKey);
+    UINavigationController *nav = posts.navigationController;
+    UINavigationBar *host = nav.navigationBar;
+    UIView *title = posts.navigationItem.titleView;
+    if (!ApolloRedditFeedEnabled() || !objc_getAssociatedObject(posts, &RFVisibleKey) ||
+        nav.topViewController != posts || !posts.viewIfLoaded.window || !host.window ||
+        posts.tabBarController.selectedIndex != 0 || !ApolloDuoUsesCoverContentInsets() ||
+        !ApolloDuoRailHasVisibleSideBar() || ![title isKindOfClass:ApolloClassJumpBar] ||
+        posts.navigationItem.searchController.isActive || ApolloOpenSubredditSwitcherList(title)) {
+        [bar restoreTitle];
+        return;
+    }
+    UIView *table = ApolloNodeView(ApolloObjectIvar(posts, "tableNode"));
+    CGFloat width = [table isKindOfClass:UITableView.class] ? ApolloDuoRailFeedContentWidth((UITableView *)table) : 0;
+    width = MIN(width, CGRectGetWidth(host.bounds));
+    if (width < 200 || CGRectGetHeight(host.bounds) < 44) {
+        [bar restoreTitle];
+        return;
+    }
+    if (!bar) {
+        bar = [RFFeedBar new];
+        bar.owner = posts;
+        objc_setAssociatedObject(posts, &RFBarKey, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (bar.title != title) {
+        [bar restoreTitle];
+        bar.title = title;
+        bar.savedAlpha = title.alpha;
+    }
+    if (title.alpha != 0) title.alpha = 0;
+    CGRect frame = CGRectMake(0, floor(CGRectGetMidY(host.bounds) - 22), width, 44);
+    if (!CGRectEqualToRect(bar.frame, frame)) bar.frame = frame;
+    if (bar.superview != host) [host addSubview:bar];
+}
+
+%hook _TtC6Apollo19PostsViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    objc_setAssociatedObject(self, &RFVisibleKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    RFUpdateBar((UIViewController *)self);
+}
+- (void)viewDidLayoutSubviews {
+    %orig;
+    RFUpdateBar((UIViewController *)self);
+}
+- (void)viewWillDisappear:(BOOL)animated {
+    objc_setAssociatedObject(self, &RFVisibleKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [(RFFeedBar *)objc_getAssociatedObject(self, &RFBarKey) restoreTitle];
+    %orig;
+}
+%end
