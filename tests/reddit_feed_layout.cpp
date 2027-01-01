@@ -19,7 +19,7 @@ static void testHome() {
             const char *path = RFHomeListingPath(tab, flags & 1, flags & 2);
             if (flags != 1 || tab < RFHomeNews) assert(!path);
             else if (tab == RFHomeNews)
-                assert(path && !strcmp(path, "r/news+worldnews+science+technology/hot.json"));
+                assert(path && !strcmp(path, "r/news+worldnews+science+technology/new.json"));
             else assert(path && !strcmp(path, "r/popular/hot.json"));
         }
     }
@@ -48,8 +48,30 @@ static void testHome() {
     puts("Passed 1025 four-tab widths, 16 listing routes and 120 cover search states");
 }
 
+#ifdef __OBJC__
+static void testNewsRefresh() {
+    @autoreleasepool {
+        NSDictionary *initial = @{@"limit": @25, @"raw_json": @1};
+        NSDictionary *first = RFHomeListingParameters(RFHomeNews, true, initial);
+        NSDictionary *pull = RFHomeListingParameters(RFHomeNews, true, initial);
+        assert(first[@"_"] && pull[@"_"] && ![first[@"_"] isEqual:pull[@"_"]]);
+        assert(!initial[@"_"] && [pull[@"limit"] isEqual:@25] && [pull[@"raw_json"] isEqual:@1]);
+        NSDictionary *empty = RFHomeListingParameters(RFHomeNews, true, nil);
+        assert(empty[@"_"]);
+        NSDictionary *next = @{@"after": @"t3_next"};
+        assert(RFHomeListingParameters(RFHomeNews, false, next) == next);
+        for (auto tab : {RFHomeFollowing, RFHomeForYou, RFHomePopular})
+            assert(RFHomeListingParameters(tab, true, initial) == initial);
+        puts("Passed fresh News requests, original parameters, pagination and isolated feeds");
+    }
+}
+#endif
+
 int main() {
     testHome();
+#ifdef __OBJC__
+    testNewsRefresh();
+#endif
     unsigned communityCases = 0;
     for (int width = 224; width <= 1200; ++width) {
         for (int flags = 0; flags < 8; ++flags) {

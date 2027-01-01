@@ -24,10 +24,25 @@ static inline RFHomeTab RFSelectedHomeTab(RFHomeTab listing, bool forYou) {
 // Called for Home listings only. The same path serves refresh and pagination.
 static inline const char *RFHomeListingPath(RFHomeTab listing, bool style, bool forYouCursor) {
     if (!style || forYouCursor) return nullptr;
-    if (listing == RFHomeNews) return "r/news+worldnews+science+technology/hot.json";
+    if (listing == RFHomeNews) return "r/news+worldnews+science+technology/new.json";
     if (listing == RFHomePopular) return "r/popular/hot.json";
     return nullptr;
 }
+
+#ifdef __OBJC__
+#import <Foundation/Foundation.h>
+
+// Give each first page of News a distinct request URL, including a pull
+// dispatched off the main thread. Keep the same sort on every page, leave
+// RDK's pagination alone, and never mutate the caller's parameter dictionary.
+static inline id RFHomeListingParameters(RFHomeTab listing, bool firstPage, id parameters) {
+    if (listing != RFHomeNews || !firstPage ||
+        (parameters && ![parameters isKindOfClass:NSDictionary.class])) return parameters;
+    NSMutableDictionary *fresh = [parameters mutableCopy] ?: [NSMutableDictionary dictionary];
+    fresh[@"_"] = NSUUID.UUID.UUIDString;
+    return fresh;
+}
+#endif
 
 // Use shared edges so rounding cannot overlap adjacent buttons. In narrow
 // columns give Following a little of the shorter News label's spare room.

@@ -20,7 +20,8 @@ jobs:
       - name: Select the project SDK and test Home feeds, search visibility and button positions
         run: |
           sudo xcode-select -s /Applications/Xcode_26.0.1.app
-          c++ -std=c++17 -Wall -Wextra -Werror tests/reddit_feed_layout.cpp -o "$RUNNER_TEMP/layout-test"
+          xcrun clang++ -std=c++17 -Wall -Wextra -Werror -fobjc-arc -framework Foundation \
+            -x objective-c++ tests/reddit_feed_layout.cpp -o "$RUNNER_TEMP/layout-test"
           "$RUNNER_TEMP/layout-test"
       - name: Test the native search layout and Reddit response handling
         run: |
@@ -98,8 +99,9 @@ jobs:
                               b'subreddits/search.json', b'Matches in related posts', b'RFCommunityPanel', b'RFComposerControls', b'Community highlights', b'Use Apollo controls for this draft',
                               b'RFHomeTabs', b'Popular posts across Reddit', b'r/popular/hot.json', b'Search Reddit', b'RFProfile', b'submissionsByUserWithUsername:pagination:completion:',
                               b'commentsByUserWithUsername:pagination:completion:', b'RFDiscussionHeading', b'RFThreadStyle', b'RFReplyButtons',
-                              b'Join the conversation', b'Upload Photos to Reddit', b'r/news+worldnews+science+technology/hot.json'):
+                              b'Join the conversation', b'Upload Photos to Reddit', b'r/news+worldnews+science+technology/new.json'):
                   assert feature in module, f"Missing {feature!r}"
+              assert b'r/news+worldnews+science+technology/hot.json' not in module
               for name in ('Apollofari', 'ApollofariLegacy', 'ApolloRebornWidgets'):
                   assert any(f'/PlugIns/{name}.appex/Info.plist' in path for path in z.namelist()), name
               print("Feed module and extensions verified")

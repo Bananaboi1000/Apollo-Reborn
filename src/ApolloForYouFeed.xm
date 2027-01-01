@@ -748,7 +748,8 @@ static void ApolloFYPerformFromMenu(id actionController) {
     BOOL isFirstPage = after.length == 0;
     // Pages of a For You feed already on screen keep coming from it even if the
     // mode was switched off mid-scroll; Home's own pages pass through.
-    const char *listingPath = RFHomeListingPath(RFHomeListing.load(), ApolloRedditFeedEnabled(), isTokenPage);
+    RFHomeTab source = RFHomeListing.load();
+    const char *listingPath = RFHomeListingPath(source, ApolloRedditFeedEnabled(), isTokenPage);
     if (!isTokenPage && !isFirstPage && !listingPath) return %orig;
 
     // The request's client is authoritative. The persisted account index can
@@ -778,7 +779,8 @@ static void ApolloFYPerformFromMenu(id actionController) {
         // subreddit listings, search or a For You continuation.
         NSString *prefix = [path hasPrefix:@"/"] ? @"/" : @"";
         NSString *listing = [prefix stringByAppendingString:[NSString stringWithUTF8String:listingPath]];
-        return %orig(listing, parameters, pagination, completion);
+        id query = RFHomeListingParameters(source, isFirstPage, parameters);
+        return %orig(listing, query, pagination, completion);
     }
     if (isFirstPage && !cookie) {
         if (forYouEnabled) ApolloLog(@"[ForYou] no usable web session for Home's account; showing Home");
