@@ -29,6 +29,18 @@ jobs:
       - name: Build the iPhone widget by target and verify the device binary
         working-directory: widgets
         run: |
+          # The macOS 26 image starts its installed iOS runtimes at 26.2.
+          # actool needs a matching runtime even when building for a device.
+          # Scope this selection to the widget. Theos stays on the pinned 26.0 SDK.
+          for version in 26.2 26.3 26.4 26.5; do
+            developer="/Applications/Xcode_$version.app/Contents/Developer"
+            if test -d "$developer"; then
+              export DEVELOPER_DIR="$developer"
+              break
+            fi
+          done
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
           xcodegen generate
           # A standalone extension has no runnable host for scheme discovery.
           # Build the device target without requiring a connected iPhone.
