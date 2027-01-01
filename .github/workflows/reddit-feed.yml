@@ -1,4 +1,4 @@
-name: Apollo Reddit Feed v4
+name: Apollo Reddit Feed v5
 on:
   push:
     branches: [reddit-feed]
@@ -17,7 +17,7 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
-      - name: Select the project SDK and check button positions
+      - name: Select the project SDK and test Home feeds, search visibility and button positions
         run: |
           sudo xcode-select -s /Applications/Xcode_26.0.1.app
           c++ -std=c++17 -Wall -Wextra -Werror tests/reddit_feed_layout.cpp -o "$RUNNER_TEMP/layout-test"
@@ -85,18 +85,18 @@ jobs:
           test "${#packages[@]}" = 1
           bash build-ipa.sh --ipa Apollo.ipa --deb "${packages[0]}" -o "$PWD/built.ipa"
           bash scripts/inject-widgets.sh --ipa built.ipa --appex "$RUNNER_TEMP/widget-products/ApolloRebornWidgets.appex" -o widgets.ipa
-          bash patch.sh widgets.ipa -o Apollo-Reddit-Feed-v4.ipa --liquid-glass --url-schemes dystopia,redreader --fix-safari-extension
+          bash patch.sh widgets.ipa -o Apollo-Reddit-Feed-v5.ipa --liquid-glass --url-schemes dystopia,redreader --fix-safari-extension
       - name: Verify the actual IPA contains search and feed controls
         run: |
           python3 - <<'PY'
           from zipfile import ZipFile
-          with ZipFile("Apollo-Reddit-Feed-v4.ipa") as z:
+          with ZipFile("Apollo-Reddit-Feed-v5.ipa") as z:
               assert z.testzip() is None
               dylibs = [name for name in z.namelist() if name.startswith('Payload/') and name.endswith(('/ApolloReborn.dylib','/ApolloImprovedCustomApi.dylib'))]
               module = next(z.read(path) for path in dylibs if b'ApolloReborn.RedditFeedCards' in z.read(path))
               for feature in (b'RFRedditSearchController', b'RFSearchCell', b'RFSearchPage', b'RFSearchField',
                               b'subreddits/search.json', b'Matches in related posts', b'RFCommunityPanel', b'RFComposerControls', b'Community highlights', b'Use Apollo controls for this draft',
-                              b'RFHomeTabs', b'RFProfile', b'submissionsByUserWithUsername:pagination:completion:',
+                              b'RFHomeTabs', b'Popular posts across Reddit', b'r/popular/hot.json', b'Search Reddit', b'RFProfile', b'submissionsByUserWithUsername:pagination:completion:',
                               b'commentsByUserWithUsername:pagination:completion:', b'RFDiscussionHeading', b'RFThreadStyle', b'RFReplyButtons',
                               b'Join the conversation', b'Upload Photos to Reddit', b'r/news+worldnews+science+technology/hot.json'):
                   assert feature in module, f"Missing {feature!r}"
@@ -106,7 +106,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Apollo-Reddit-Feed-v4
-          path: Apollo-Reddit-Feed-v4.ipa
+          name: Apollo-Reddit-Feed-v5
+          path: Apollo-Reddit-Feed-v5.ipa
           if-no-files-found: error
           retention-days: 14

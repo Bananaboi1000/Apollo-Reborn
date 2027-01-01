@@ -35,6 +35,3 @@ static inline RFReplyLayout RFReplyLayoutForWidth(double column) {
     double reply = width >= 234 ? 84 : 44;
     return {width,44,reply,width-reply-88,44};
 }
-static inline bool RFUseNewsSource(bool news, bool style, bool forYouCursor) {
-    return news && style && !forYouCursor;
-}

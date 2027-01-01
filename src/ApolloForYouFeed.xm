@@ -65,11 +65,11 @@
 #import "ApolloCommon.h"
 #import "ApolloForYouFeedModel.h"
 #import "ApolloRedditFeed.h"
-#import "ApolloFeedPillLayout.h"
+#import "ApolloRedditHome.h"
 #include <atomic>
 
-// A temporary Home source, deliberately not a change to the user's subscriptions.
-static std::atomic<bool> RFNews{false};
+// News and Popular are mutually exclusive temporary sources for Home.
+static std::atomic<RFHomeTab> RFHomeListing{RFHomeFollowing};
 #import "ApolloGalleryFilters.h"
 #import "ApolloGallerySource.h"
 #import "ApolloNativeActionMenus.h"
@@ -556,7 +556,7 @@ static void ApolloFYApplySortButtons(void) {
 #pragma mark - Turning it on and off
 
 static void ApolloFYSetEnabled(BOOL enabled) {
-    if (enabled) RFNews.store(false);
+    if (enabled) RFHomeListing.store(RFHomeFollowing);
     if (ApolloForYouFeedEnabled() == enabled) return;
     [NSUserDefaults.standardUserDefaults setBool:enabled forKey:UDKeyHomeFeedForYou];
     ApolloLog(@"[ForYou] %@", enabled ? @"enabled" : @"disabled");
@@ -697,7 +697,7 @@ static void ApolloFYNativeSortSelected(id actionController, uint16_t kind) {
         sApolloFYTimeRangeTitlePrefix = kind == 87 ? @"Sort by Top for" : @"Sort by Controversial for";
         return;
     }
-    RFNews.store(false);
+    RFHomeListing.store(RFHomeFollowing);
     ApolloFYSetEnabled(NO);
     ApolloFYApplySortButtons();
 }
@@ -705,24 +705,24 @@ static void ApolloFYNativeSortSelected(id actionController, uint16_t kind) {
 BOOL RFIsHome(UIViewController *owner) { return ApolloFYHomeOwner(owner) != nil; }
 
 NSInteger RFHomeSelection(void) {
-    return RFNews.load() ? 2 : (ApolloFYActiveForHome() ? 0 : 1);
+    return RFSelectedHomeTab(RFHomeListing.load(), ApolloFYActiveForHome());
 }
 
 void RFChooseHome(UIViewController *owner, NSInteger tab) {
-    if (!RFIsHome(owner) || tab < 0 || tab > 2 || tab == RFHomeSelection()) return;
-    if (tab == 0) {
+    if (!RFIsHome(owner) || tab < 0 || tab >= RFHomeTabCount || tab == RFHomeSelection()) return;
+    if (tab == RFHomeForYou) {
         // Only change the source after Apollo's own sign-in succeeds.
         ApolloFYActivate(owner);
         return;
     }
-    RFNews.store(tab == 2);
+    RFHomeListing.store(static_cast<RFHomeTab>(tab));
     ApolloFYSetEnabled(NO);
     ApolloFYApplySortButtons();
     ApolloFYReload(owner);
 }
 
-void RFExitNews(void) {
-    if (!RFNews.exchange(false)) return;
+void RFExitAlternateHomeFeed(void) {
+    if (RFHomeListing.exchange(RFHomeFollowing) == RFHomeFollowing) return;
     for (UIViewController *owner in sApolloFYHomeControllers.allObjects)
         if (RFIsHome(owner)) ApolloFYReload(owner);
 }
@@ -748,13 +748,13 @@ static void ApolloFYPerformFromMenu(id actionController) {
     BOOL isFirstPage = after.length == 0;
     // Pages of a For You feed already on screen keep coming from it even if the
     // mode was switched off mid-scroll; Home's own pages pass through.
-    BOOL newsPage = RFUseNewsSource(RFNews.load(), ApolloRedditFeedEnabled(), isTokenPage);
-    if (!isTokenPage && !isFirstPage && !newsPage) return %orig;
+    const char *listingPath = RFHomeListingPath(RFHomeListing.load(), ApolloRedditFeedEnabled(), isTokenPage);
+    if (!isTokenPage && !isFirstPage && !listingPath) return %orig;
 
     // The request's client is authoritative. The persisted account index can
     // still name the outgoing account when Apollo reloads Home on a switch.
     NSString *username = ApolloFYClientUsername(self);
-    BOOL forYouEnabled = isFirstPage && ApolloForYouFeedEnabled();
+    BOOL forYouEnabled = isFirstPage && !listingPath && ApolloForYouFeedEnabled();
     NSString *cookie = forYouEnabled ? ApolloFYUsableCookie(username) : nil;
     BOOL forceNew = NO;
     if (isFirstPage) {
@@ -773,12 +773,12 @@ static void ApolloFYPerformFromMenu(id actionController) {
         }
     }
 
-    if (newsPage) {
-        // Pagination, filters and cancellation stay in RDK. Never rewrite
+    if (listingPath) {
+        // Pagination and cancellation stay in RDK. Never rewrite
         // subreddit listings, search or a For You continuation.
         NSString *prefix = [path hasPrefix:@"/"] ? @"/" : @"";
-        NSString *news = [prefix stringByAppendingString:@"r/news+worldnews+science+technology/hot.json"];
-        return %orig(news, parameters, pagination, completion);
+        NSString *listing = [prefix stringByAppendingString:[NSString stringWithUTF8String:listingPath]];
+        return %orig(listing, parameters, pagination, completion);
     }
     if (isFirstPage && !cookie) {
         if (forYouEnabled) ApolloLog(@"[ForYou] no usable web session for Home's account; showing Home");

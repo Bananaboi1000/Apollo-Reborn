@@ -1,3 +1,5 @@
+#include "ApolloRedditHome.h"
+
 // Home's own table scrolls these tabs out of the way. Keep any native banner
 // below them, including the account-specific header provided by Apollo.
 @interface RFHomeTabs : UIView
@@ -12,7 +14,7 @@
         self.backgroundColor = UIColor.systemGroupedBackgroundColor;
         self.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         NSMutableArray *items = [NSMutableArray array];
-        for (NSString *title in @[@"For You", @"Following", @"News"]) {
+        for (NSString *title in @[@"For You", @"Following", @"News", @"Popular"]) {
             UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
             [b setTitle:title forState:UIControlStateNormal];
             b.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
@@ -20,7 +22,7 @@
             b.titleLabel.minimumScaleFactor = .78;
             b.tag = items.count;
             b.accessibilityHint = (@[@"Apollo Reborn recommendations", @"Your Home subscriptions",
-                @"News, world news, science and technology"])[items.count];
+                @"News, world news, science and technology", @"Popular posts across Reddit"])[items.count];
             [b addTarget:self action:@selector(selectTab:) forControlEvents:UIControlEventTouchUpInside];
             [items addObject:b];
             [self addSubview:b];
@@ -47,10 +49,11 @@
     CGFloat w = table && ApolloDuoRailHasVisibleSideBar() ? ApolloDuoRailFeedContentWidth(table) : 0;
     if (w < 160) w = CGRectGetWidth(self.bounds);
     w = MIN(CGRectGetWidth(self.bounds), w);
-    CGFloat step = MIN(148, w / 3.0);
     NSInteger current = RFHomeSelection();
     for (UIButton *b in self.buttons) {
-        b.frame = CGRectMake(floor((w - step * 3) / 2 + b.tag * step), 0, step, 44);
+        CGFloat x = RFHomeTabEdge(w, (int)b.tag);
+        CGFloat step = RFHomeTabEdge(w, (int)b.tag + 1) - x;
+        b.frame = CGRectMake(x, 0, step, 44);
         BOOL selected = b.tag == current;
         b.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
         [b setTitleColor:selected ? UIColor.labelColor : UIColor.secondaryLabelColor forState:UIControlStateNormal];

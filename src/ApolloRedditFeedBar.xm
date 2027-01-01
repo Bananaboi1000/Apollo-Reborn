@@ -213,33 +213,50 @@ void RFCommunitySearch(UIViewController *owner, NSString *query) {
 }
 @end
 
-static void RFUpdateBar(UIViewController *posts) {
-    if (objc_getAssociatedObject(posts, &RFVisibleKey)) RFUpdateTabs(posts);
-    RFFeedBar *bar = objc_getAssociatedObject(posts, &RFBarKey);
+// The native bar and the custom one must make the same choice even during
+// viewWillAppear, before the cover buttons have been attached to the bar.
+static RFBarMode RFPostsBarMode(UIViewController *posts, CGFloat *contentWidth) {
+    if (![posts isKindOfClass:ApolloClassPostsViewController] || !ApolloRedditFeedEnabled() ||
+        posts.tabBarController.selectedIndex != 0 || !ApolloDuoUsesCoverContentInsets() ||
+        !ApolloDuoRailHasVisibleSideBar()) return RFBarNative;
     UINavigationController *nav = posts.navigationController;
     UINavigationBar *host = nav.navigationBar;
     UIView *title = posts.navigationItem.titleView;
-    if (!ApolloRedditFeedEnabled() || !objc_getAssociatedObject(posts, &RFVisibleKey) ||
-        nav.topViewController != posts || !posts.viewIfLoaded.window || !host.window ||
-        posts.tabBarController.selectedIndex != 0 || !ApolloDuoUsesCoverContentInsets() ||
-        !ApolloDuoRailHasVisibleSideBar() || ![title isKindOfClass:ApolloClassJumpBar] ||
-        posts.navigationItem.searchController.isActive || ApolloOpenSubredditSwitcherList(title)) {
-        [bar restoreTitle];
-        return;
-    }
+    if (nav.topViewController != posts || !host.window || ![title isKindOfClass:ApolloClassJumpBar] ||
+        ApolloOpenSubredditSwitcherList(title)) return RFBarNative;
     UIView *table = ApolloNodeView(ApolloObjectIvar(posts, "tableNode"));
     CGFloat width = [table isKindOfClass:UITableView.class] ? ApolloDuoRailFeedContentWidth((UITableView *)table) : 0;
     width = MIN(width, CGRectGetWidth(host.bounds));
-    if (width < 200 || CGRectGetHeight(host.bounds) < 44) {
+    if (contentWidth) *contentWidth = width;
+    UISearchController *search = posts.navigationItem.searchController;
+    UITextField *field = ApolloObjectIvar(posts, "searchTextField");
+    BOOL query = search.searchBar.text.length || ([field isKindOfClass:UITextField.class] && field.text.length);
+    return RFCoverBarMode(width, CGRectGetHeight(host.bounds), RFCommunityName(posts).length > 0,
+                          search.isActive, query);
+}
+
+BOOL RFProvidesRedditSearch(UIViewController *owner) {
+    return RFPostsBarMode(owner, NULL) == RFBarRedditSearch;
+}
+
+static void RFUpdateBar(UIViewController *posts) {
+    BOOL visible = objc_getAssociatedObject(posts, &RFVisibleKey) && posts.viewIfLoaded.window;
+    if (visible) RFUpdateTabs(posts);
+    RFFeedBar *bar = objc_getAssociatedObject(posts, &RFBarKey);
+    CGFloat width = 0;
+    RFBarMode mode = visible ? RFPostsBarMode(posts, &width) : RFBarNative;
+    if (mode == RFBarNative) {
         [bar restoreTitle];
         return;
     }
+    UINavigationBar *host = posts.navigationController.navigationBar;
+    UIView *title = posts.navigationItem.titleView;
     if (!bar) {
         bar = [RFFeedBar new];
         bar.owner = posts;
         objc_setAssociatedObject(posts, &RFBarKey, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    BOOL community = RFCommunityName(posts).length > 0;
+    BOOL community = mode == RFBarCommunity;
     if (bar.isCommunity != community) {
         bar.isCommunity = community;
         [bar setNeedsLayout];

@@ -10,7 +10,8 @@ void ApolloRedditFeedOpenDiscussion(id cell, UIView *view);
 BOOL RFIsHome(UIViewController *owner);
 NSInteger RFHomeSelection(void);
 void RFChooseHome(UIViewController *owner, NSInteger tab);
-void RFExitNews(void);
+void RFExitAlternateHomeFeed(void);
+BOOL RFProvidesRedditSearch(UIViewController *owner);
 // Modes are scoped to an opted-in, attached, own-profile controller.
 NSInteger RFProfileListing(UIViewController *owner);
 void RFProfileShowListing(UITableView *table, BOOL show);

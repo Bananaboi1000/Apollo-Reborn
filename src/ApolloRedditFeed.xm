@@ -28,7 +28,7 @@ BOOL ApolloRedditFeedEnabled(void) {
 void ApolloRedditFeedSetEnabled(BOOL enabled) {
     if (ApolloRedditFeedEnabled() == enabled) return;
     RFEnabled.store(enabled);
-    if (!enabled) RFExitNews();
+    if (!enabled) RFExitAlternateHomeFeed();
     [NSUserDefaults.standardUserDefaults setBool:enabled forKey:RFDefaultsKey];
     [NSNotificationCenter.defaultCenter postNotificationName:@"com.christianselig.PostCellAppearanceUpdated"
                                                      object:nil];

@@ -1341,12 +1341,15 @@ static void NSBManageFeedTable(UIViewController *vc) {
 
 static void NSBAttachNativeSearch(UIViewController *vc) {
     UINavigationItem *navItem = vc.navigationItem;
-    if (NSBSearchBarTurnedOff() && !NSBIsFindSearch(vc)) {
-        // Search Bars Off: an open screen drops our bar once its search is idle.
+    // A stacked controller reserves a second row even if its field is hidden.
+    // Reuse the normal Off path only where Search Reddit supplies the field.
+    // Re-evaluate on folds, tab changes and returns from search without ever
+    // changing the user's Search Bars setting or detaching another owner's bar.
+    if (!NSBIsFindSearch(vc) && (NSBSearchBarTurnedOff() || RFProvidesRedditSearch(vc))) {
         UISearchController *attached = navItem.searchController;
         if (attached && objc_getAssociatedObject(attached.searchBar, kNSBNativeBarKey) && !NSBSearchInUse(vc)) {
             navItem.searchController = nil;
-            ApolloLog(@"[NativeSearch] Search Bars off: detached the search controller from %s",
+            ApolloLog(@"[NativeSearch] detached idle search controller from %s",
                       object_getClassName(vc));
         }
         if (!navItem.searchController) {
@@ -2262,6 +2265,9 @@ static void NSBViewWillDisappear(UIViewController *vc) {
     // ...and the appearance a replayed viewWillAppear: could belong to.
     appearedState.notesTransition = nil;
     UINavigationItem *navItem = [(UIViewController *)self navigationItem];
+    // The rail and jump bar can first become measurable during appearance.
+    if (navItem.searchController && RFProvidesRedditSearch((UIViewController *)self))
+        NSBAttachNativeSearch((UIViewController *)self);
     if (!navItem.searchController) return;
     // Cancellation sends didAppear from inside completeTransition:, before
     // UIKit finishes restoring the palette. Read its geometry next turn.
