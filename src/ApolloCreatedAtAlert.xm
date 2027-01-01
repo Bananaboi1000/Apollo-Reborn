@@ -36,6 +36,7 @@
 #import "ApolloAccountCredentials.h"
 #import "ApolloCommentVoteInsights.h"
 #import "ApolloCommon.h"
+#import "ApolloRedditFeed.h"
 #import "ApolloSwiftRuntime.h"
 #import "ApolloCreatedAtAlert.h"
 #import "ApolloState.h"
@@ -820,6 +821,7 @@ static void ApolloInstallCommentInsightHoldOnCell(id cell) {
 // separately (see below).
 static BOOL ApolloInfoTapShouldReceiveTouch(id cell, UIGestureRecognizer *gr, UITouch *touch) {
     if (!objc_getAssociatedObject(gr, kApolloAgeTapMarkerKey)) return YES;
+    if (ApolloRedditFeedEnabled() && ApolloRedditFeedOwnsTouch(touch.view)) return NO;
     // Do not let our cancelling recognizer participate when the feature is off.
     // Returning NO preserves Apollo's stock row selection/comment-collapse behavior.
     if (!sInfoRowPopupMode && !sInfoRowOverlayMode) return NO;

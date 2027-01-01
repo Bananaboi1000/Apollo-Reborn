@@ -37,6 +37,7 @@
 #import <objc/runtime.h>
 #import "ApolloBoldPostTitles.h"
 #import "ApolloCommon.h"
+#import "ApolloRedditFeed.h"
 #import "ApolloState.h"
 #import "ApolloTextureDecls.h"
 #import "UserDefaultConstants.h"
@@ -137,6 +138,8 @@ static NSAttributedString *ApolloBoldPostTitleText(NSAttributedString *text) {
                   usingBlock:^(id value, NSRange range, BOOL *stop) {
         if (![value isKindOfClass:[UIFont class]]) return;
         UIFont *bold = ApolloBoldPostTitleFont(value);
+        if (ApolloRedditFeedEnabled() && bold.pointSize >= 15 && bold.pointSize < 17)
+            bold = [bold fontWithSize:17];
         if (bold != value) [rewritten addAttribute:NSFontAttributeName value:bold range:range];
     }];
     [rewritten addAttribute:kApolloBoldPostTitleAppliedAttribute value:@YES range:full];
@@ -164,7 +167,7 @@ void ApolloBoldPostTitlesSetEnabled(BOOL enabled) {
 %hook ASTextNode
 
 - (void)setAttributedText:(NSAttributedString *)attributedText {
-    if (sBoldPostTitles && ApolloIsFeedPostTitleTextNode((ASDisplayNode *)self)) {
+    if ((sBoldPostTitles || ApolloRedditFeedEnabled()) && ApolloIsFeedPostTitleTextNode((ASDisplayNode *)self)) {
         %orig(ApolloBoldPostTitleText(attributedText));
         return;
     }
@@ -176,7 +179,7 @@ void ApolloBoldPostTitlesSetEnabled(BOOL enabled) {
 %hook ASTextNode2
 
 - (void)setAttributedText:(NSAttributedString *)attributedText {
-    if (sBoldPostTitles && ApolloIsFeedPostTitleTextNode((ASDisplayNode *)self)) {
+    if ((sBoldPostTitles || ApolloRedditFeedEnabled()) && ApolloIsFeedPostTitleTextNode((ASDisplayNode *)self)) {
         %orig(ApolloBoldPostTitleText(attributedText));
         return;
     }

@@ -1,6 +1,7 @@
 #import "InfoRowSettingsViewController.h"
 
 #import "ApolloCommon.h"
+#import "ApolloRedditFeed.h"
 #import "ApolloState.h"
 #import "UserDefaultConstants.h"
 
@@ -25,6 +26,14 @@
 
 - (NSArray<ApolloSettingsSection *> *)buildForm {
     __weak typeof(self) weakSelf = self;
+
+    ApolloSettingsRow *redditFeed =
+        [ApolloSettingsRow switchRowWithID:@"infoRow.redditFeed"
+                                     title:@"Reddit-style Feed"
+                                      isOn:^BOOL { return ApolloRedditFeedEnabled(); }
+                                  onToggle:^(UISwitch *sender) {
+        ApolloRedditFeedSetEnabled(sender.isOn);
+    }];
 
     ApolloSettingsRow *magnifier =
         [ApolloSettingsRow switchRowWithID:@"infoRow.magnifier"
@@ -113,6 +122,9 @@
         @"\n\nAdd Downvote Tap makes tapping a score cycle through upvote, downvote and no vote."];
 
     return @[
+        [ApolloSettingsSection sectionWithTitle:@"Feed Layout"
+                                         footer:@"Show a community header, bold titles, rounded media and vote, comment, crosspost and share buttons on posts. Turn off to restore Apollo’s layout."
+                                           rows:@[ redditFeed ]],
         [ApolloSettingsSection sectionWithTitle:@"Magnifier"
                                          footer:@"Press and hold a post's info row to zoom its icons in a glass card, then slide and release to activate one."
                                            rows:@[ magnifier ]],

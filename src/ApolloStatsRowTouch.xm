@@ -38,6 +38,7 @@
 #import <objc/message.h>
 
 #import "ApolloCommon.h"
+#import "ApolloRedditFeed.h"
 #import "ApolloSwiftRuntime.h"
 #import "ApolloCreatedAtAlert.h"
 #import "ApolloState.h"
@@ -530,6 +531,11 @@ static void SRTOpenPostForCell(id cell, UIView *cellView, BOOL jump) {
     }
 }
 
+// Explicit feed controls use the same selection and jump as the stats loupe.
+void ApolloRedditFeedOpenDiscussion(id cell, UIView *view) {
+    SRTOpenPostForCell(cell, view, YES);
+}
+
 // The cell's real upvote control, wherever this cell type keeps it:
 //   LargePostCellNode:      optionButtonsNode.upvoteButton
 //   CompactPostCellNode:    upvoteButtonNode (directly on the cell)
@@ -797,6 +803,7 @@ static void SRTWireCornerFailureRequirements(UIGestureRecognizer *loupe, UIView 
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldReceiveTouch:(UITouch *)touch {
+    if (ApolloRedditFeedEnabled() && ApolloRedditFeedOwnsTouch(touch.view)) return NO;
     id cell = SRTCellForGesture(gr);
     NSNumber *type = objc_getAssociatedObject(gr, kSRTGestureTypeKey);
     if (!cell) return NO;
