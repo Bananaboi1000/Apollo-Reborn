@@ -200,8 +200,7 @@ static void ApolloPostComposerAdoptTypeControl(UIViewController *composer) {
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
     // Section zero owns the tappable subreddit/rules text view. The other
     // footers are empty: let UIKit supply its normal gap between groups.
-    if (section == 0 && ApolloRedditFeedEnabled() && !objc_getAssociatedObject(self,&RFFormSkipKey) &&
-        RFPostingDestination((UIViewController *)self).length) return 0.01;
+    if (section == 0 && ApolloRedditFeedEnabled() && objc_getAssociatedObject(self,&RFFormKey)) return 0.01;
     if (section == 0) return %orig;
     return UITableViewAutomaticDimension;
 }

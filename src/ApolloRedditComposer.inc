@@ -260,11 +260,9 @@ static BOOL RFIsChooser(UITableViewCell *cell) {
     }
     CGFloat w = CGRectGetWidth(self.dock.bounds);
     if (w < 1) w = MAX(100,MIN(500,CGRectGetWidth(self.owner.view.safeAreaLayoutGuide.layoutFrame)-32));
-    RFComposeGeometry geometry = RFComposeMetrics(w+32,0,(int)self.buttons.count);
-    CGFloat each = MAX(44.0,w/MAX(1.0,(CGFloat)self.buttons.count));
+    RFComposeGeometry geometry = RFComposeMetrics(w+(w < 268 ? 16 : 32),0,(int)self.buttons.count);
+    CGFloat each = geometry.button;
     CGFloat origin = MAX(0,(w-geometry.content)/2);
-    if (geometry.content <= w && w >= 268) each = geometry.button;
-    else origin = 0;
     self.strip.frame = CGRectMake(0,0,w,48);
     NSUInteger i = 0;
     for (UIButton *b in self.buttons) {
@@ -291,8 +289,9 @@ static BOOL RFIsChooser(UITableViewCell *cell) {
                     scaledFontForFont:[UIFont systemFontOfSize:23 weight:UIFontWeightBold] maximumPointSize:33];
                 if (![field.font isEqual:display]) field.font = display;
                 field.backgroundColor = UIColor.clearColor;
-                if (ApolloReadBoolIvar(self.owner,"titleTextViewShowingPlaceholder",NO))
-                    field.textColor = UIColor.secondaryLabelColor;
+                UIColor *ink = ApolloReadBoolIvar(self.owner,"titleTextViewShowingPlaceholder",NO) ?
+                    UIColor.secondaryLabelColor : UIColor.labelColor;
+                if (![field.textColor isEqual:ink]) field.textColor = ink;
             }
             UIView *body = [cell.contentView viewWithTag:0xA901B0F];
             body.backgroundColor = UIColor.systemBackgroundColor;
@@ -370,7 +369,7 @@ static BOOL RFIsChooser(UITableViewCell *cell) {
     self.rules.frame = row;
     types.alpha = 0;
     types.accessibilityElementsHidden = YES;
-    if (vc.navigationItem.titleView != self.navigation) {
+    if (!table.hidden && vc.navigationItem.titleView != self.navigation) {
         self.oldTitle = vc.navigationItem.titleView;
         vc.navigationItem.titleView = self.navigation;
     }

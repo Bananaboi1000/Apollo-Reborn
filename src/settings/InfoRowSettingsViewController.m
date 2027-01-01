@@ -12,7 +12,25 @@ __attribute__((constructor)) static void RFConfigurePhotoDefault(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
         NSString *domain = NSBundle.mainBundle.bundleIdentifier;
-        if (!domain.length || [d persistentDomainForName:domain][UDKeyImageUploadProvider]) return;
+        if (!domain.length) return;
+        NSDictionary *saved = [d persistentDomainForName:domain];
+        if (ApolloRedditFeedEnabled()) {
+            // Only opt into the built-in community layout if the user has
+            // never picked one. Do not enable the optional web carousel.
+            if (!saved[UDKeyShowSubredditHeaders]) {
+                [d registerDefaults:@{UDKeyShowSubredditHeaders:@YES}];
+                sShowSubredditHeaders = YES;
+                if (!saved[UDKeySubredditHeaderImmersive]) {
+                    [d registerDefaults:@{UDKeySubredditHeaderImmersive:@NO}];
+                    sSubredditHeaderImmersive = NO;
+                }
+            }
+            if (!saved[UDKeyCommunityHighlights]) {
+                [d registerDefaults:@{UDKeyCommunityHighlights:@YES}];
+                sCommunityHighlights = YES;
+            }
+        }
+        if (saved[UDKeyImageUploadProvider]) return;
         [d registerDefaults:@{UDKeyImageUploadProvider: @(ImageUploadProviderReddit)}];
         sImageUploadProvider = ImageUploadProviderReddit;
     });
